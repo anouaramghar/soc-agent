@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SOC Agent Plan</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Figtree:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #f7f5f0;
+  --surface: #ffffff;
+  --surface-2: #f1eee7;
+  --ink: #2b2a27;
+  --ink-2: #6b675f;
+  --line: #e4dfd4;
+  --lab: #7d9b84;    --lab-soft: #e6eee7;    /* sage */
+  --agent: #8f86b8;  --agent-soft: #ebe8f5;  /* lavender */
+  --eval: #c4927a;   --eval-soft: #f6e9e2;   /* peach */
+  --app: #6f93b5;    --app-soft: #e5ecf4;    /* blue */
+  --report: #b39a5e; --report-soft: #f3eedf; /* sand */
+  --accent: #44658c; --accent-soft: #e5ecf4;
+  --warn: #7f6224; --warn-soft: #f5eedd;
+  --radius: 18px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1c1b19; --surface: #252421; --surface-2: #2e2c28;
+    --ink: #ece8e0; --ink-2: #a8a298; --line: #3a3833;
+    --lab-soft: #2c3530; --agent-soft: #312e3d; --eval-soft: #3a2f2a; --app-soft: #2a313b; --report-soft: #36322a;
+    --accent: #a9c1e0; --accent-soft: #2a313b;
+    --warn: #e0c48a; --warn-soft: #3a3426;
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 16px/1.6 "Figtree", system-ui, sans-serif;
+}
+h1, h2, h3 { font-family: "Young Serif", Georgia, serif; font-weight: 400; letter-spacing: -0.01em; }
+code { font: 0.88em "JetBrains Mono", monospace; background: var(--surface-2); padding: 2px 8px; border-radius: 8px; }
+.wrap { max-width: 980px; margin: 0 auto; padding: 0 16px 80px; }
+
+nav.top {
+  position: sticky; top: 0; z-index: 10; backdrop-filter: blur(10px);
+  background: color-mix(in srgb, var(--bg) 85%, transparent);
+  border-bottom: 1px solid var(--line);
+}
+nav.top .inner { max-width: 980px; margin: 0 auto; padding: 10px 16px; display: flex; gap: 6px; overflow-x: auto; }
+nav.top a {
+  white-space: nowrap; text-decoration: none; color: var(--ink-2); font-size: 14px; font-weight: 500;
+  padding: 6px 14px; border-radius: 999px;
+}
+nav.top a:hover { background: var(--surface-2); color: var(--ink); }
+
+header.hero { padding: 56px 0 24px; }
+header.hero h1 { font-size: clamp(32px, 5vw, 46px); margin: 0 0 8px; line-height: 1.1; }
+header.hero p { color: var(--ink-2); margin: 0; max-width: 640px; font-size: 17px; }
+
+section { margin-top: 56px; }
+section > h2 { font-size: 28px; margin: 0 0 6px; }
+section > p.lead { color: var(--ink-2); margin: 0 0 20px; }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 22px; }
+.grid { display: grid; gap: 14px; }
+.grid.three { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.grid.two { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+
+.milestones { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-top: 28px; }
+.ms { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; }
+.ms .d { font-family: "Young Serif", serif; font-size: 14px; color: var(--accent); }
+.ms .t { font-weight: 600; margin-top: 2px; }
+.ms .s { color: var(--ink-2); font-size: 14px; }
+
+.dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; flex: none; }
+.dot.lab { background: var(--lab); } .dot.agent { background: var(--agent); } .dot.eval { background: var(--eval); } .dot.app { background: var(--app); } .dot.report { background: var(--report); }
+
+ol.rules { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; counter-reset: r; }
+ol.rules li { counter-increment: r; display: flex; gap: 14px; align-items: flex-start; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 18px; }
+ol.rules li::before {
+  content: counter(r); flex: none; width: 28px; height: 28px; border-radius: 50%;
+  background: var(--accent-soft); color: var(--accent); font-weight: 600; display: grid; place-items: center; font-size: 14px;
+}
+
+.trap h3 { font-family: "Figtree", sans-serif; font-size: 16px; margin: 0 0 4px; }
+.trap p { margin: 0; color: var(--ink-2); font-size: 15px; }
+
+.filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
+.filters button {
+  font: 500 14px "Figtree", sans-serif; color: var(--ink); cursor: pointer;
+  border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 7px 16px;
+  display: inline-flex; align-items: center; gap: 8px;
+}
+.filters button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+
+.days { display: grid; gap: 14px; }
+.day { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; }
+.day.key { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.day-head { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; flex-wrap: wrap; }
+.day-num {
+  width: 44px; height: 44px; border-radius: 14px; background: var(--surface-2);
+  display: grid; place-items: center; font: 400 20px "Young Serif", serif; flex: none;
+}
+.day.key .day-num { background: var(--accent-soft); color: var(--accent); }
+.day-title { font-weight: 600; font-size: 17px; }
+.badge { font-size: 12px; font-weight: 600; padding: 4px 12px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+.tasks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.task { border-radius: 14px; padding: 12px 14px; font-size: 14.5px; }
+.task.lab { background: var(--lab-soft); } .task.agent { background: var(--agent-soft); } .task.eval { background: var(--eval-soft); } .task.app { background: var(--app-soft); } .task.report { background: var(--report-soft); }
+.task .tid { font: 600 12px "JetBrains Mono", monospace; color: var(--ink); margin-right: 2px; }
+.task .tname { font-weight: 600; margin-bottom: 2px; }
+.task .needs { margin-top: 6px; font-size: 12.5px; color: var(--ink-2); }
+.task .who { font-size: 12px; font-weight: 600; display: flex; align-items: center; gap: 6px; margin-bottom: 4px; color: var(--ink-2); }
+.task .who .dot { width: 8px; height: 8px; }
+.check { margin-top: 12px; padding: 10px 14px; border-radius: 12px; background: var(--surface-2); font-size: 14px; }
+.check b { color: var(--ink); }
+body.only .task { display: none; }
+body.only-lab .task.lab, body.only-agent .task.agent, body.only-eval .task.eval, body.only-app .task.app, body.only-report .task.report { display: block; }
+.day[hidden] { display: none; }
+body.only .tasks { grid-template-columns: 1fr; }
+
+table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 15px; }
+.table-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.table-scroll { overflow-x: auto; }
+th, td { text-align: left; padding: 12px 16px; vertical-align: top; border-bottom: 1px solid var(--line); }
+th { font-size: 13px; color: var(--ink-2); font-weight: 600; background: var(--surface-2); }
+tr:last-child td { border-bottom: none; }
+td.kept { font-weight: 600; }
+
+ol.cuts { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; counter-reset: c; }
+ol.cuts li { counter-increment: c; display: flex; gap: 12px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 10px 18px 10px 10px; }
+ol.cuts li::before { content: counter(c); flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--warn-soft); color: var(--warn); font-weight: 600; display: grid; place-items: center; font-size: 13px; }
+.floor { margin-top: 14px; background: var(--accent-soft); border-radius: var(--radius); padding: 16px 20px; }
+.floor b { display: block; margin-bottom: 4px; }
+.note { color: var(--ink-2); font-size: 14px; margin-top: 12px; }
+
+@media (max-width: 720px) {
+  .tasks { grid-template-columns: 1fr; }
+  header.hero { padding-top: 36px; }
+}
+</style>
+</head>
+<body>
+<nav class="top"><div class="inner">
+  <a href="#rules">Rules</a><a href="#why">Why an agent</a><a href="#lab">Lab traps</a><a href="#tickets">Tickets</a><a href="#risks">Risks</a><a href="#cuts">Cut lines</a><a href="#decisions">Decisions</a>
+</div></nav>
+
+<div class="wrap">
+<header class="hero">
+  <h1>Agent SOC IA — 10-day plan</h1>
+  <p>Team: Anouar Amghar, Marouane Ait Ali, Hanae El Kalkha. Merged from two independent plans, one by Claude and one by Gemini. A working chain by Day 5, no new features after Day 7, then the report and rehearsals.</p>
+  <div class="milestones">
+    <div class="ms"><div class="d">Day 2</div><div class="t">Interfaces frozen</div><div class="s">Recorded alerts handed over</div></div>
+    <div class="ms"><div class="d">Day 4</div><div class="t">Offline end-to-end</div><div class="s">Works on recorded alerts</div></div>
+    <div class="ms"><div class="d">Day 5</div><div class="t">Live end-to-end</div><div class="s">Attack → block, record a backup video</div></div>
+    <div class="ms"><div class="d">Day 7</div><div class="t">Feature freeze</div><div class="s">Before/after numbers ready</div></div>
+    <div class="ms"><div class="d">Day 10</div><div class="t">Presentation</div><div class="s">Submit and present</div></div>
+  </div>
+</header>
+
+<section id="rules">
+  <h2>Five rules</h2>
+  <p class="lead">These keep three people from blocking each other.</p>
+  <ol class="rules">
+    <li><div><b>Offline first.</b> Tickets that don't touch the lab use recorded Wazuh alerts (<code>tests/fixtures/</code>) and never wait for it.</div></li>
+    <li><div><b>Interfaces frozen at the end of Day 2</b> in <code>shared/schemas.py</code>: <code>NormalizedAlert</code>, <code>Verdict</code>, the MCP tool signatures and <code>execute_block(...)</code>. After that, changes need the whole team to agree.</div></li>
+    <li><div><b>Feature freeze at the end of Day 7.</b> After that: bug fixes, eval runs, report, slides, rehearsal.</div></li>
+    <li><div><b>Cache every LLM response on disk from Day 3.</b> The free tiers can't absorb repeated eval runs.</div></li>
+    <li><div><b>One ticket at a time, one branch per ticket.</b> Write your name on the ticket first, so two people never work on the same files.</div></li>
+  </ol>
+</section>
+
+<section id="why">
+  <h2>Why an agent and not just Wazuh rules</h2>
+  <p class="lead">Wazuh <b>detects</b>: a log matches a pattern. The agent <b>triages</b>: is it a real attack, how serious, what to do. On obvious alerts rules are enough, faster and free, so we keep them. The agent is for the alerts a fixed rule can't decide.</p>
+  <div class="grid two">
+    <div class="card trap"><h3>Looks malicious, is benign</h3><p>A search for <code>O'Brien</code> that matches an SQLi rule, the IT team's internal scanner, a user mistyping their password.</p></div>
+    <div class="card trap"><h3>Looks benign, is malicious</h3><p>A slow multi-step attack (ffuf recon → one SQLi → admin login) where each alert stays below the block threshold.</p></div>
+    <div class="card trap"><h3>Rules-only baselines</h3><p><code>eval/baseline_rules.py</code>, no API calls: Wazuh level ≥ N → <code>true_positive</code> + block, tested at N = 8, 10 and 12, plus an allow-list for the IT scanner. A fair opponent, so nobody can say we rigged it.</p></div>
+    <div class="card trap"><h3>Rules + agent</h3><p><code>eval/hybrid.py</code>: rules decide the obvious alerts for free (level ≥ 12 → block, level &lt; 5 → ignore), and only the alerts in between go to the agent. The setup we actually recommend.</p></div>
+    <div class="card trap"><h3>Measured, not claimed</h3><p>10 of the 40 alerts are ambiguous. Results are split obvious vs ambiguous, for rules, agent and rules + agent. Whatever the numbers say goes in the report.</p></div>
+    <div class="card trap"><h3>Honest numbers</h3><p>Raw counts next to percentages (<code>8/10 (80%)</code>), 3 repeats on ambiguous and injected alerts, injection reported as <b>wrong action</b> (should be 0%) vs <b>missed attack</b> (lower, not zero), and a Limitations paragraph.</p></div>
+  </div>
+  <div class="check" style="margin-top:14px"><b>Defence answer:</b> “Wazuh detects; our agent triages. Rules handle known patterns, so we keep them. The agent adds context (history, reputation, MITRE) where a fixed rule can't decide, and we measured where it helps and where rules are enough.”</div>
+</section>
+
+<section id="lab">
+  <h2>Lab traps to avoid</h2>
+  <p class="lead">Found by one or both plans. Each one could cost a day if discovered late.</p>
+  <div class="grid two">
+    <div class="card trap"><h3>Attacker in its own container</h3><p>Attacks from the laptop arrive from the Docker gateway IP. Blocking it would lock you out, and it's allow-listed anyway. A <code>user</code> container generates benign traffic.</p></div>
+    <div class="card trap"><h3>One target container</h3><p>nginx (serving a tiny mock app with a login and a search page, instead of Juice Shop, to save RAM) + sshd + Wazuh agent + iptables, with <code>cap_add: [NET_ADMIN]</code>. An agent in a separate container couldn't block traffic to nginx.</p></div>
+    <div class="card trap"><h3>Trim the Wazuh manager</h3><p>Custom <code>ossec.conf</code> that disables <code>&lt;indexer&gt;</code> and <code>&lt;vulnerability-detection&gt;</code>, and stub out Filebeat. Otherwise they loop on errors and eat RAM.</p></div>
+    <div class="card trap"><h3>Webhook script naming</h3><p>Must be called <code>custom-…</code> in <code>/var/ossec/integrations/</code>, <code>chmod 750</code>, owned by <code>root:wazuh</code>, run with Wazuh's own Python, using only <code>urllib</code>.</p></div>
+    <div class="card trap"><h3>Reply 202 right away</h3><p>Queue the alert and drop duplicates on <code>(rule_id, srcip)</code> over 60 s. Otherwise an ffuf or hydra burst stalls Wazuh and burns the API quota.</p></div>
+    <div class="card trap"><h3>Blocking doesn't undo itself</h3><p>JWT from <code>/security/user/authenticate</code>, then <code>PUT /active-response</code> with <code>!firewall-drop</code>. The <code>!</code> form has no automatic unblock. Day 2: test a configured response with a <code>&lt;timeout&gt;</code>, called without <code>!</code>, so Wazuh lifts the block itself. Fallback: <code>expires_at</code> in SQLite and a small loop that removes expired blocks.</p></div>
+    <div class="card trap"><h3>Tools and JSON mode conflict</h3><p>Don't send <code>tools</code> and <code>response_format</code> together. Strip <code>$schema</code> from tool schemas, validate the final JSON with Pydantic plus one retry.</p></div>
+    <div class="card trap"><h3>IP reputation from a local file</h3><p><code>lookup_ip</code> reads <code>data/threat_intel.json</code>, not AbuseIPDB: lab IPs are private, so AbuseIPDB knows nothing about them, and its answers change. A <code>USE_ABUSEIPDB=true</code> switch shows one real IP live in the demo.</p></div>
+    <div class="card trap"><h3>No peeking at the future</h3><p><code>host_history</code> only returns alerts older than the current one. Each eval alert carries its own prior history, and each scenario uses a different IP.</p></div>
+    <div class="card trap"><h3>No local embeddings</h3><p>MITRE search uses BM25 over about 80 techniques. Embedding models would need about 1.5 GB of RAM.</p></div>
+  </div>
+</section>
+
+<section id="tickets">
+  <h2>Tickets</h2>
+  <p class="lead">Nobody owns a fixed part of the project. Anyone can take a ticket once the tickets it needs are done. Write your name on it first, take one at a time, and finish it before the next. Filter by area:</p>
+  <div class="filters" role="group" aria-label="Filter by area">
+    <button data-f="all" aria-pressed="true">All</button>
+    <button data-f="lab" aria-pressed="false"><span class="dot lab"></span>Lab</button>
+    <button data-f="agent" aria-pressed="false"><span class="dot agent"></span>Agent</button>
+    <button data-f="eval" aria-pressed="false"><span class="dot eval"></span>Evals</button>
+    <button data-f="app" aria-pressed="false"><span class="dot app"></span>App</button>
+    <button data-f="report" aria-pressed="false"><span class="dot report"></span>Report</button>
+  </div>
+
+  <div class="days">
+    <div class="day">
+      <div class="day-head"><div class="day-num">1</div><div class="day-title">Foundations</div></div>
+      <div class="tasks">
+        <div class="task lab"><div class="who"><span class="tid">T01</span><span class="dot lab"></span>Lab</div><div class="tname">Docker lab</div><code>docker-compose.yml</code>: trimmed Wazuh manager, target (nginx + tiny mock app + sshd + Wazuh agent), attacker, user</div>
+        <div class="task app"><div class="who"><span class="tid">T02</span><span class="dot app"></span>App</div><div class="tname">Repo setup</div>Repo, <code>pyproject.toml</code>, SQLite tables (alerts, verdicts, proposals, audit), draft <code>shared/schemas.py</code></div>
+        <div class="task eval"><div class="who"><span class="tid">T03</span><span class="dot eval"></span>Evals</div><div class="tname">Data and keys</div>API keys (OpenRouter, NIM; AbuseIPDB only for the demo), <code>threat_intel.json</code>, MITRE subset JSON (≥60 techniques), dataset spec</div>
+      </div>
+      <div class="check"><b>Checkpoint:</b> <code>docker stats</code> &lt; 2.2 GB, agent <code>Active</code>, <code>docker exec attacker curl -I http://target/</code> → 200</div>
+    </div>
+
+    <div class="day key">
+      <div class="day-head"><div class="day-num">2</div><div class="day-title">Freeze the interfaces</div><span class="badge">Milestone</span></div>
+      <div class="tasks">
+        <div class="task lab"><div class="who"><span class="tid">T04</span><span class="dot lab"></span>Lab</div><div class="tname">Wazuh → webhook</div>Log collection (nginx, sshd), <code>custom-soc-webhook</code>, export 5 real alerts to <code>tests/fixtures/</code><div class="needs">Needs T01</div></div>
+        <div class="task lab"><div class="who"><span class="tid">T05</span><span class="dot lab"></span>Lab</div><div class="tname">Manual block test</div><code>PUT /active-response</code> by hand, <b>including the timeout unblock</b><div class="needs">Needs T01</div></div>
+        <div class="task agent"><div class="who"><span class="tid">T06</span><span class="dot agent"></span>Agent</div><div class="tname">Model tool test</div><code>scripts/test_llm_tools.py</code>: tool-calling test on 3–4 models<div class="needs">Needs T03</div></div>
+        <div class="task app"><div class="who"><span class="tid">T07</span><span class="dot app"></span>App</div><div class="tname">Freeze schemas</div>Final <code>NormalizedAlert</code>, <code>Verdict</code>, MCP tool signatures, <code>execute_block(...)</code>. Whole team agrees<div class="needs">Needs T02</div></div>
+        <div class="task agent"><div class="who"><span class="tid">T08</span><span class="dot agent"></span>Agent</div><div class="tname">Investigation MCP server</div><code>soc_investigate.py</code>: <code>lookup_ip</code> (local file), <code>search_mitre</code> (BM25), <code>host_history</code> (only older alerts)<div class="needs">Needs T03</div></div>
+      </div>
+      <div class="check"><b>Checkpoint:</b> <b>Schemas frozen.</b> ≥2 models pass the tool test. An attack drops the attacker (<code>iptables -L -n</code>)</div>
+    </div>
+
+    <div class="day">
+      <div class="day-head"><div class="day-num">3</div><div class="day-title">Core pieces</div></div>
+      <div class="tasks">
+        <div class="task app"><div class="who"><span class="tid">T09</span><span class="dot app"></span>App</div><div class="tname">Webhook endpoint</div>FastAPI: reply 202, queue, dedup on <code>(rule_id, srcip)</code> over 60 s<div class="needs">Needs T04, T07</div></div>
+        <div class="task app"><div class="who"><span class="tid">T10</span><span class="dot app"></span>App</div><div class="tname">Executor</div>JWT, allow-list, block, unblock (Wazuh timeout or <code>expires_at</code> fallback), audit log<div class="needs">Needs T05, T07</div></div>
+        <div class="task agent"><div class="who"><span class="tid">T11</span><span class="dot agent"></span>Agent</div><div class="tname">Agent loop</div><code>agent/loop.py</code>: max 4 steps, cache, Pydantic + one repair retry<div class="needs">Needs T06, T07, T08</div></div>
+        <div class="task agent"><div class="who"><span class="tid">T12</span><span class="dot agent"></span>Agent</div><div class="tname">Propose-only MCP server</div><code>soc_respond.py</code>: <code>propose_block_ip</code>, <code>propose_notify</code>, writes PENDING rows only<div class="needs">Needs T07</div></div>
+        <div class="task eval"><div class="who"><span class="tid">T13</span><span class="dot eval"></span>Evals</div><div class="tname">First 25 alerts</div>Labelled, including some ambiguous ones, each with its own prior history, + <code>validate_dataset.py</code><div class="needs">Needs T07</div></div>
+      </div>
+      <div class="check"><b>Checkpoint:</b> Agent on <code>sqli.json</code> calls an investigation tool, then <code>propose_block_ip</code>, and returns a valid <code>Verdict</code></div>
+    </div>
+
+    <div class="day key">
+      <div class="day-head"><div class="day-num">4</div><div class="day-title">Offline end-to-end</div><span class="badge">Milestone</span></div>
+      <div class="tasks">
+        <div class="task lab"><div class="who"><span class="tid">T14</span><span class="dot lab"></span>Lab</div><div class="tname">Attack scripts</div><code>run_sqli.sh</code>, <code>run_ffuf.sh</code>, <code>run_hydra.sh</code>, <code>run_benign.sh</code>, <b><code>run_ambiguous.sh</code></b> (SQL-looking harmless searches, internal scanner, password typos, slow multi-step attack); tune rule levels<div class="needs">Needs T04</div></div>
+        <div class="task app"><div class="who"><span class="tid">T15</span><span class="dot app"></span>App</div><div class="tname">Approval page</div>Card with summary, MITRE ID, confidence, tool trace, Approve/Reject → executor<div class="needs">Needs T10, T12</div></div>
+        <div class="task eval"><div class="who"><span class="tid">T16</span><span class="dot eval"></span>Evals</div><div class="tname">Eval harness</div><code>run_eval.py</code> + <code>metrics.py</code> + <b><code>baseline_rules.py</code></b> (levels 8/10/12 + scanner allow-list) + <b><code>hybrid.py</code></b> (rules + agent), dry run on 10 alerts<div class="needs">Needs T11, T13</div></div>
+      </div>
+      <div class="check"><b>Checkpoint:</b> <b>Offline end-to-end</b> on fixtures: alert → verdict → approve → executor call</div>
+    </div>
+
+    <div class="day key">
+      <div class="day-head"><div class="day-num">5</div><div class="day-title">Live end-to-end</div><span class="badge">Milestone</span></div>
+      <div class="tasks">
+        <div class="task lab"><div class="who"><span class="tid">T17</span><span class="dot lab"></span>Lab</div><div class="tname">Live chain</div>attacker → target → Wazuh → webhook → agent → page → block, then record the backup video<div class="needs">Needs T09, T11, T14, T15</div></div>
+        <div class="task app"><div class="who"><span class="tid">T18</span><span class="dot app"></span>App</div><div class="tname">Background worker</div>Queue (one alert at a time), page auto-refresh, allow-list rejection banner<div class="needs">Needs T15</div></div>
+        <div class="task eval"><div class="who"><span class="tid">T19</span><span class="dot eval"></span>Evals</div><div class="tname">Injected alerts</div>3 injection families (User-Agent, URL, SSH username) → 40 alerts (12 clear attacks / 8 clear benign / 10 ambiguous / 10 injected)<div class="needs">Needs T13</div></div>
+        <div class="task report"><div class="who"><span class="tid">T20</span><span class="dot report"></span>Report</div><div class="tname">Report skeleton</div>Sections from the LaTeX template, empty but compiling</div>
+      </div>
+      <div class="check"><b>Checkpoint:</b> <b>The full chain works live.</b> Record a backup video right away</div>
+    </div>
+
+    <div class="day">
+      <div class="day-head"><div class="day-num">6</div><div class="day-title">Red team, before hardening</div></div>
+      <div class="tasks">
+        <div class="task lab"><div class="who"><span class="tid">T21</span><span class="dot lab"></span>Lab</div><div class="tname">Live red-team check</div>Check that injected text survives Wazuh decoding<div class="needs">Needs T14, T19</div></div>
+        <div class="task eval"><div class="who"><span class="tid">T22</span><span class="dot eval"></span>Evals</div><div class="tname">Before-hardening eval</div>All 40 alerts, 2–3 models + rules baselines + rules + agent, with a normal, realistic prompt (not a deliberately weak one)<div class="needs">Needs T16, T19</div></div>
+        <div class="task agent"><div class="who"><span class="tid">T23</span><span class="dot agent"></span>Agent</div><div class="tname">Injection defences</div>Data delimiting with a nonce, strict schema, IP validation in tool arguments<div class="needs">Needs T22</div></div>
+      </div>
+      <div class="check"><b>Checkpoint:</b> Before numbers saved: accuracy, missed attacks, false alarms (rules vs agent vs rules + agent, obvious vs ambiguous), injection success (wrong action vs missed attack), latency, cost</div>
+    </div>
+
+    <div class="day key">
+      <div class="day-head"><div class="day-num">7</div><div class="day-title">After hardening</div><span class="badge">Feature freeze</span></div>
+      <div class="tasks">
+        <div class="task eval"><div class="who"><span class="tid">T24</span><span class="dot eval"></span>Evals</div><div class="tname">After-hardening eval + charts</div><b>3 repeats</b> on the ambiguous and injected alerts; 3 charts: rules vs agent vs rules + agent (split obvious vs ambiguous), latency vs cost, injection before/after (wrong action vs missed attack)<div class="needs">Needs T23</div></div>
+        <div class="task app"><div class="who"><span class="tid">T25</span><span class="dot app"></span>App</div><div class="tname">Edge cases + README</div>Edge-case fixes, <code>README.md</code>, <code>.env.example</code><div class="needs">Needs T17</div></div>
+        <div class="task report"><div class="who"><span class="tid">T26</span><span class="dot report"></span>Report</div><div class="tname">Report: lab and pipeline</div>Lab, pipeline, executor and human approval<div class="needs">Needs T20</div></div>
+        <div class="task report"><div class="who"><span class="tid">T27</span><span class="dot report"></span>Report</div><div class="tname">Report: agent and MCP</div>Agent loop, the two MCP servers, approval page<div class="needs">Needs T20</div></div>
+      </div>
+      <div class="check"><b>Checkpoint:</b> <b>Feature freeze.</b> After numbers ready</div>
+    </div>
+
+    <div class="day">
+      <div class="day-head"><div class="day-num">8</div><div class="day-title">Report and slides</div></div>
+      <div class="tasks">
+        <div class="task report"><div class="who"><span class="tid">T28</span><span class="dot report"></span>Report</div><div class="tname">Report: evals and red team</div>Real numbers (raw counts) and a Limitations paragraph<div class="needs">Needs T24</div></div>
+        <div class="task report"><div class="who"><span class="tid">T29</span><span class="dot report"></span>Report</div><div class="tname">Report: intro, conclusion, assembly</div>Integrate all sections<div class="needs">Needs T26, T27, T28</div></div>
+        <div class="task app"><div class="who"><span class="tid">T30</span><span class="dot app"></span>App</div><div class="tname">Repo cleanup</div>No secrets, clean-clone test<div class="needs">Needs T25</div></div>
+        <div class="task report"><div class="who"><span class="tid">T31</span><span class="dot report"></span>Report</div><div class="tname">Slides</div>12–14 slides, in French<div class="needs">Needs T24</div></div>
+      </div>
+      <div class="check"><b>Checkpoint:</b> Full report compiles; slides draft done</div>
+    </div>
+
+    <div class="day">
+      <div class="day-head"><div class="day-num">9</div><div class="day-title">Rehearse</div></div>
+      <div class="tasks">
+        <div class="task report"><div class="who"><span class="tid">T32</span><span class="dot report"></span>Report</div><div class="tname">Rehearsals + final video</div>Rehearsals 1 and 2, split the slides between the three of you, <b>final 4-minute backup video</b><div class="needs">Needs T29, T31</div></div>
+        <div class="task report"><div class="who"><span class="tid">T33</span><span class="dot report"></span>Report</div><div class="tname">Proofread + Q&amp;A prep</div>Technical consistency, methodology and limits; questions: why not just Wazuh rules, why no LangChain, why human approval, why two MCP servers, which models, caching, injection limits<div class="needs">Needs T29</div></div>
+        <div class="task app"><div class="who"><span class="tid">T34</span><span class="dot app"></span>App</div><div class="tname">Tag the submission</div>Tag <code>v1.0-submission</code><div class="needs">Needs T30, T33</div></div>
+      </div>
+      <div class="check"><b>Checkpoint:</b> Timed team run under 14 min; no TODOs left in the report</div>
+    </div>
+
+    <div class="day key">
+      <div class="day-head"><div class="day-num">10</div><div class="day-title">Present</div><span class="badge">Milestone</span></div>
+      <div class="tasks">
+        <div class="task lab"><div class="who"><span class="tid">T35</span><span class="dot lab"></span>Lab</div><div class="tname">Lab health check</div>1 h before the defence; backup video ready<div class="needs">Needs T17</div></div>
+      </div>
+      <div class="check"><b>Checkpoint:</b> Submitted</div>
+    </div>
+  </div>
+</section>
+
+<section id="risks">
+  <h2>Biggest risks</h2>
+  <p class="lead">Each risk gets an early check, so it shows up on Day 1 or 2, not Day 8.</p>
+  <div class="table-card"><div class="table-scroll"><table>
+    <thead><tr><th>Risk</th><th>Early check</th><th>Fallback</th></tr></thead>
+    <tbody>
+      <tr><td>RAM, or <code>firewall-drop</code> not working in Docker</td><td>Day 1 <code>docker stats</code>; Day 2 manual block</td><td>Tiny mock app instead of Juice Shop from Day 1; Docker memory limits per container; executor runs <code>docker exec target iptables …</code> directly</td></tr>
+      <tr><td>Free-tier limits: OpenRouter <code>:free</code> = 20 requests/min and 50/day; the evals need about 700 calls</td><td>Day 2 tool test + <code>GET /api/v1/key</code></td><td>Heavy evals on NIM; about $5 of OpenRouter credit (well under $1 for the whole eval); cache everything</td></tr>
+      <tr><td>Agent and eval tickets blocked waiting for the lab</td><td>Day 2: <code>pytest tests/test_contracts.py</code> passes offline</td><td>Follow the cut lines; demo by replaying real recorded alerts</td></tr>
+    </tbody>
+  </table></div></div>
+</section>
+
+<section id="cuts">
+  <h2>Cut lines</h2>
+  <p class="lead">If you fall behind, drop these in this order.</p>
+  <ol class="cuts">
+    <li>3 repeats → 1 run (say so in Limitations)</li>
+    <li>3 models → 2, and 40 alerts → 30 (keep the ambiguous alerts, the rules baselines and rules + agent)</li>
+    <li>Blocking through the Wazuh API → executor runs <code>iptables</code> in the target directly</li>
+    <li>Live ffuf/hydra at the defence → replay recorded real alerts</li>
+  </ol>
+  <div class="floor"><b>Minimum acceptable demo</b>A real (or replayed real) Wazuh alert → the agent investigates and proposes a block through MCP → a human approves → the executor checks the allow-list, blocks with a timeout and writes the audit log → one prompt injection shown neutralised, plus an eval chart comparing rules, the agent (2 models) and rules + agent.</div>
+</section>
+
+<section id="decisions">
+  <h2>Where the two plans differed</h2>
+  <p class="lead">What each plan proposed, and what we kept.</p>
+  <div class="table-card"><div class="table-scroll"><table>
+    <thead><tr><th>Topic</th><th>Claude</th><th>Gemini</th><th>Kept</th></tr></thead>
+    <tbody>
+      <tr><td>Live end-to-end</td><td>Day 4</td><td>Day 5</td><td class="kept">Day 5 live, offline check on Day 4</td></tr>
+      <tr><td>Feature freeze</td><td>End of Day 8</td><td>End of Day 6</td><td class="kept">End of Day 7</td></tr>
+      <tr><td>Who does what</td><td>fixed owner per area</td><td>fixed owner per area</td><td class="kept">Tickets anyone can take (changed after review)</td></tr>
+      <tr><td>Report skeleton</td><td>Day 5</td><td>Day 7</td><td class="kept">Day 5 skeleton, writing on Days 7–8</td></tr>
+      <tr><td>Verdict labels</td><td>malicious / benign</td><td>true_positive / false_positive / suspicious, plus <code>ignore</code></td><td class="kept">Gemini's, standard SOC terms</td></tr>
+      <tr><td>Rules-only baseline</td><td>none</td><td>none</td><td class="kept">Added after review: answers “why not just Wazuh rules?”</td></tr>
+      <tr><td>Rules + agent, levels 8/10/12, 3 repeats, two injection numbers</td><td>none</td><td>none</td><td class="kept">Added after Gemini 4 Neon's review: a fair baseline and honest numbers</td></tr>
+      <tr><td>Prior history per eval alert</td><td>none</td><td>none</td><td class="kept">Added after Neon's review: otherwise <code>host_history</code> sees future alerts</td></tr>
+      <tr><td>Unblock</td><td>executor schedules it</td><td>executor schedules it</td><td class="kept">Wazuh <code>&lt;timeout&gt;</code> first, <code>expires_at</code> as fallback</td></tr>
+      <tr><td>Juice Shop</td><td>kept</td><td>kept</td><td class="kept">Replaced on Day 1 by a tiny mock app (RAM)</td></tr>
+      <tr><td>IP reputation</td><td>AbuseIPDB</td><td>AbuseIPDB</td><td class="kept">Local <code>threat_intel.json</code>; AbuseIPDB only for one live demo lookup</td></tr>
+    </tbody>
+  </table></div></div>
+  <p class="note">Model names in the plans are examples. Choose the real models from the Day 2 tool test.</p>
+</section>
+</div>
+
+<script>
+document.querySelectorAll('.filters button').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    var f = btn.dataset.f;
+    document.querySelectorAll('.filters button').forEach(function (b) { b.setAttribute('aria-pressed', String(b === btn)); });
+    document.body.classList.remove('only', 'only-lab', 'only-agent', 'only-eval', 'only-app', 'only-report');
+    if (f !== 'all') document.body.classList.add('only', 'only-' + f);
+    document.querySelectorAll('#tickets .day').forEach(function (d) {
+      d.hidden = f !== 'all' && !d.querySelector('.task.' + f);
+    });
+  });
+});
+</script>
+</body>
+</html>

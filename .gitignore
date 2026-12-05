@@ -1,0 +1,25 @@
+# secrets: never commit
+.env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# local data and caches (big or personal)
+cache/
+*.sqlite
+*.db
+
+# LaTeX build files
+report/*.aux
+report/*.log
+report/*.out
+report/*.toc
+
+# editor / OS
+.vscode/
+.idea/
+.DS_Store
