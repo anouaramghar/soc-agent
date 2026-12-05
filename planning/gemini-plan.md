@@ -1,14 +1,14 @@
 # 10-Day Execution Plan: Agent SOC IA pour la réponse aux alertes Wazuh
 
-**Team:** Anouar (Infra/Wazuh/Pentest/LaTeX), Marouane (Backend/Agent/UI), Hanae (MCP Threat Intel/Eval/Red-Team Metrics)  
-**Budget:** 10 calendar days (~4–6 focused h/person/day = ~135–165 person-hours total). Day 10 = submission & defense.  
+**Team:** Anouar (Infra/Wazuh/Pentest/LaTeX), Marouane (Backend/Agent/UI), Hanae (MCP Threat Intel/Eval/Red-Team Metrics)
+**Budget:** 10 calendar days (~4–6 focused h/person/day = ~135–165 person-hours total). Day 10 = submission & defense.
 **Hardware:** Single laptop (4 cores, 7.6 GB RAM shared with desktop, GTX 1050 — cloud APIs only).
 
 ---
 
 ## 1. Critical Path & Top 3 Risks
 
-**Critical Path:**  
+**Critical Path:**
 `D1–D2 Docker/Wazuh Lab & Active Response` → `D2 EOD Contract Freeze` → `D3–D5 Agent Loop + 2 MCP Servers + Approval UI + Executor` → `D6 Full Live Attack-to-Block E2E` → `D7–D8 Red-Team (3 Injections) + Hardening + 40-Alert Multi-Model Eval` → `D9 Report/Slides Freeze + Demo Rehearsal & Backup Video` → `D10 Defense`.
 
 | # | Biggest Risk | Early Test (Day + Verifiable Check) | Concrete Fallback |
@@ -95,37 +95,37 @@ Drop items strictly in this order to protect core architectural value, evaluatio
 
 ## 5. Technical Corrections & Architecture Risks
 
-1. **Running `wazuh/wazuh-manager` standalone without Indexer/Dashboard — `[Verified]`**  
-   Official `wazuh/wazuh-manager` bundles Filebeat and enables `<vulnerability-detection>` and `<indexer>` by default (`ossec.conf`). Without an indexer, Filebeat loops with connection errors and vulnerability-detection tries to pull/index CVE feeds, spiking RAM on a 7.6 GB laptop.  
-   **Fix:** Mount a custom `ossec.conf` setting `<vulnerability-detection><enabled>no</enabled></vulnerability-detection>` and `<indexer><enabled>no</enabled></indexer>`, and disable/stub `/etc/filebeat/filebeat.yml`.  
+1. **Running `wazuh/wazuh-manager` standalone without Indexer/Dashboard — `[Verified]`**
+   Official `wazuh/wazuh-manager` bundles Filebeat and enables `<vulnerability-detection>` and `<indexer>` by default (`ossec.conf`). Without an indexer, Filebeat loops with connection errors and vulnerability-detection tries to pull/index CVE feeds, spiking RAM on a 7.6 GB laptop.
+   **Fix:** Mount a custom `ossec.conf` setting `<vulnerability-detection><enabled>no</enabled></vulnerability-detection>` and `<indexer><enabled>no</enabled></indexer>`, and disable/stub `/etc/filebeat/filebeat.yml`.
    *Ref:* [Wazuh Indexer/Vuln Docs](https://documentation.wazuh.com/current/user-manual/capabilities/vulnerability-detection/configuring-scans.html), [Wazuh Docker Hub](https://hub.docker.com/r/wazuh/wazuh-manager).
 
-2. **`wazuh-integratord` custom webhook mechanics & alert-storm blocking — `[Verified]` / `[Belief]`**  
-   `[Verified]` Custom scripts in `/var/ossec/integrations/` **must** start with `custom-`, be `chmod 750` / `chown root:wazuh`, use a shell wrapper calling Wazuh's embedded Python (`/var/ossec/framework/python/bin/python3`), and read `sys.argv[1]` (temp alert JSON file), `sys.argv[2]` (`api_key`), `sys.argv[3]` (`hook_url`). Using stdlib `urllib.request` avoids installing `requests` inside the container.  
-   `[Belief]` `integratord` spawns one process per alert; if the webhook waits synchronously for a 10 s LLM loop, `ffuf`/`hydra` bursts will stall `integratord` and drain API quotas. **Fix:** FastAPI `/webhook/wazuh` must return `202 Accepted` immediately, enqueue to an async worker, and deduplicate by `(rule_id, srcip)` over a 60 s window.  
+2. **`wazuh-integratord` custom webhook mechanics & alert-storm blocking — `[Verified]` / `[Belief]`**
+   `[Verified]` Custom scripts in `/var/ossec/integrations/` **must** start with `custom-`, be `chmod 750` / `chown root:wazuh`, use a shell wrapper calling Wazuh's embedded Python (`/var/ossec/framework/python/bin/python3`), and read `sys.argv[1]` (temp alert JSON file), `sys.argv[2]` (`api_key`), `sys.argv[3]` (`hook_url`). Using stdlib `urllib.request` avoids installing `requests` inside the container.
+   `[Belief]` `integratord` spawns one process per alert; if the webhook waits synchronously for a 10 s LLM loop, `ffuf`/`hydra` bursts will stall `integratord` and drain API quotas. **Fix:** FastAPI `/webhook/wazuh` must return `202 Accepted` immediately, enqueue to an async worker, and deduplicate by `(rule_id, srcip)` over a 60 s window.
    *Ref:* [Wazuh External API Integration](https://documentation.wazuh.com/current/user-manual/manager/integration-with-external-apis.html), [ossec.conf `<integration>`](https://documentation.wazuh.com/current/user-manual/reference/ossec-conf/integration.html).
 
-3. **Docker `firewall-drop` network namespace & Host NAT self-lockout — `[Verified]` / `[Belief]`**  
-   `[Verified]` Wazuh's `firewall-drop` invokes `iptables` inside the agent's network namespace and fails in default unprivileged containers unless `cap_add: [NET_ADMIN]` and `iptables` are present. If `wazuh-agent` runs in a separate container from `nginx` or `sshd`, its `iptables` rules will **not** drop traffic reaching `nginx`/`sshd`.  
-   `[Belief]` Launching attacks from the laptop host against published Docker ports NATs the source IP to the Docker bridge gateway (e.g., `172.18.0.1`). Blocking that IP either breaks host connectivity to containers or is blocked by your own allow-list!  
+3. **Docker `firewall-drop` network namespace & Host NAT self-lockout — `[Verified]` / `[Belief]`**
+   `[Verified]` Wazuh's `firewall-drop` invokes `iptables` inside the agent's network namespace and fails in default unprivileged containers unless `cap_add: [NET_ADMIN]` and `iptables` are present. If `wazuh-agent` runs in a separate container from `nginx` or `sshd`, its `iptables` rules will **not** drop traffic reaching `nginx`/`sshd`.
+   `[Belief]` Launching attacks from the laptop host against published Docker ports NATs the source IP to the Docker bridge gateway (e.g., `172.18.0.1`). Blocking that IP either breaks host connectivity to containers or is blocked by your own allow-list!
    **Fix:** Co-locate `nginx` + `sshd` + `wazuh-agent` + `iptables` in one `target` container with `cap_add: [NET_ADMIN]` (or share namespace via `network_mode: "service:target"`), and launch attacks from a dedicated `attacker` container on the same bridge network so it has a distinct IP (e.g., `172.28.0.50`).
 
-4. **Wazuh REST API `PUT /active-response` auth & `!firewall-drop` timeout caveat — `[Verified]`**  
-   Triggering active response requires first obtaining a JWT via `POST https://<manager>:55000/security/user/authenticate`, then calling `PUT /active-response?agents_list=<id>` with `{"command": "!firewall-drop", "alert": {"data": {"srcip": "..."}}}` (or a configured `<command>` name). Prefixing `!` executes the raw script directly (stateless — no automatic Wazuh rollback timer unless configured as a stateful `<command>` with `<timeout_allowed>yes</timeout_allowed>` and `<timeout>` in `ossec.conf`).  
-   **Fix:** Verify stateful `firewall-drop<timeout>` vs `!firewall-drop` on Day 2; if `!firewall-drop` stays stateless, schedule the reverse unblock in the Python Executor after `duration_s` and log both events.  
+4. **Wazuh REST API `PUT /active-response` auth & `!firewall-drop` timeout caveat — `[Verified]`**
+   Triggering active response requires first obtaining a JWT via `POST https://<manager>:55000/security/user/authenticate`, then calling `PUT /active-response?agents_list=<id>` with `{"command": "!firewall-drop", "alert": {"data": {"srcip": "..."}}}` (or a configured `<command>` name). Prefixing `!` executes the raw script directly (stateless — no automatic Wazuh rollback timer unless configured as a stateful `<command>` with `<timeout_allowed>yes</timeout_allowed>` and `<timeout>` in `ossec.conf`).
+   **Fix:** Verify stateful `firewall-drop<timeout>` vs `!firewall-drop` on Day 2; if `!firewall-drop` stays stateless, schedule the reverse unblock in the Python Executor after `duration_s` and log both events.
    *Ref:* [Wazuh Server API Reference](https://documentation.wazuh.com/current/user-manual/api/reference.html), [Wazuh Active Response Config](https://documentation.wazuh.com/current/user-manual/capabilities/active-response/how-to-configure.html).
 
-5. **OpenRouter & NVIDIA NIM free-tier rate limits vs evaluation math — `[Verified]`**  
-   OpenRouter `:free` models are capped at **20 RPM and 50 RPD** (<$10 lifetime credits; 1,000 RPD once ≥$10 purchased; failed calls count). NVIDIA NIM (`https://integrate.api.nvidia.com/v1`) has dynamic free-tier throttling (~40 RPM, no hard 50 RPD cap) and throttles rapid multi-turn agent loops. Evaluating 40 alerts × 3 models × 3 agent turns × 2 runs (before/after) = **~720 API calls**, impossible on one 50 RPD account.  
-   **Fix:** Use NVIDIA NIM for heavy runs, add $5 OpenRouter credit (or cheap paid models like `gpt-4o-mini` / `gemini-2.5-flash` at <$0.20 total), cap `max_steps=4`, and implement deterministic disk caching from Day 3.  
+5. **OpenRouter & NVIDIA NIM free-tier rate limits vs evaluation math — `[Verified]`**
+   OpenRouter `:free` models are capped at **20 RPM and 50 RPD** (<$10 lifetime credits; 1,000 RPD once ≥$10 purchased; failed calls count). NVIDIA NIM (`https://integrate.api.nvidia.com/v1`) has dynamic free-tier throttling (~40 RPM, no hard 50 RPD cap) and throttles rapid multi-turn agent loops. Evaluating 40 alerts × 3 models × 3 agent turns × 2 runs (before/after) = **~720 API calls**, impossible on one 50 RPD account.
+   **Fix:** Use NVIDIA NIM for heavy runs, add $5 OpenRouter credit (or cheap paid models like `gpt-4o-mini` / `gemini-2.5-flash` at <$0.20 total), cap `max_steps=4`, and implement deterministic disk caching from Day 3.
    *Ref:* [OpenRouter Limits](https://openrouter.ai/docs/api-reference/limits), [NVIDIA Build API](https://build.nvidia.com/).
 
-6. **MCP Python SDK (`FastMCP`) + OpenAI tool calling friction — `[Verified]` / `[Belief]`**  
-   `[Verified]` Official `mcp` SDK (`mcp.ClientSession.list_tools()`) exposes JSON Schema at `tool.inputSchema` (camelCase), whereas the third-party `fastmcp` package uses `input_schema`. Pin official `mcp` and build a `tool_name → ClientSession` router for the two servers (`soc-investigate`, `soc-respond`) over `stdio`.  
-   `[Belief]` Several free/open models on OpenRouter/NIM fail or return HTTP 400 when `tools` and `response_format: {"type": "json_schema", ...}` are sent together, or reject `$schema` keys inside tool parameters. **Fix:** Strip `$schema` when converting MCP tools to OpenAI `tools`, do not combine `response_format` with `tools`, and validate the final JSON output with Pydantic + 1 repair retry (or use a final `submit_verdict` schema).  
+6. **MCP Python SDK (`FastMCP`) + OpenAI tool calling friction — `[Verified]` / `[Belief]`**
+   `[Verified]` Official `mcp` SDK (`mcp.ClientSession.list_tools()`) exposes JSON Schema at `tool.inputSchema` (camelCase), whereas the third-party `fastmcp` package uses `input_schema`. Pin official `mcp` and build a `tool_name → ClientSession` router for the two servers (`soc-investigate`, `soc-respond`) over `stdio`.
+   `[Belief]` Several free/open models on OpenRouter/NIM fail or return HTTP 400 when `tools` and `response_format: {"type": "json_schema", ...}` are sent together, or reject `$schema` keys inside tool parameters. **Fix:** Strip `$schema` when converting MCP tools to OpenAI `tools`, do not combine `response_format` with `tools`, and validate the final JSON output with Pydantic + 1 repair retry (or use a final `submit_verdict` schema).
    *Ref:* [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk).
 
-7. **Avoid local neural embeddings for `search_mitre` RAG — `[Belief]`**  
+7. **Avoid local neural embeddings for `search_mitre` RAG — `[Belief]`**
    Loading PyTorch + `sentence-transformers` adds ~1.5 GB RAM on a 7.6 GB laptop already running Docker. **Fix:** Use `rank-bm25` or `scikit-learn` TF-IDF over a curated 80-technique MITRE ATT&CK JSON (~15 MB RAM, <5 ms latency, zero GPU contention) — completely sufficient for keyword/description matching of SOC alerts.
 
 ---
