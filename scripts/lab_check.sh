@@ -17,6 +17,13 @@ fail() {
   failures=$((failures + 1))
 }
 
+# 0. All containers running (docker stats shows 0B for a stopped one) ----------
+for c in "${CONTAINERS[@]}"; do
+  if [[ "$(docker inspect -f '{{.State.Running}}' "$c" 2>/dev/null)" != "true" ]]; then
+    fail "Container $c is not running"
+  fi
+done
+
 # 1. RAM ----------------------------------------------------------------------
 if stats=$(docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' "${CONTAINERS[@]}" 2>&1); then
   # MemUsage looks like "305MiB / 1.25GiB": keep the first value, convert to bytes.
