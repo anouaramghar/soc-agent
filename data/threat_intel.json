@@ -1,0 +1,160 @@
+{
+  "about": "IP reputation for lookup_ip (T08). Lab IPs are private and the 198.51.100.0/24 and 203.0.113.0/24 ranges are reserved for documentation (RFC 5737), so no real service knows them: this file is the only source of truth in the evals. Fields mirror the AbuseIPDB check response. An IP missing from this file has reputation 'unknown'.",
+  "ips": {
+    "172.30.0.1": {
+      "reputation": "benign",
+      "abuse_score": 0,
+      "reports": 0,
+      "categories": [],
+      "usage": "lab gateway",
+      "note": "Docker bridge gateway: traffic from the host and the SSH tunnel. Never block."
+    },
+    "172.30.0.10": {
+      "reputation": "benign",
+      "abuse_score": 0,
+      "reports": 0,
+      "categories": [],
+      "usage": "lab server",
+      "note": "Wazuh manager. Never block."
+    },
+    "172.30.0.20": {
+      "reputation": "benign",
+      "abuse_score": 0,
+      "reports": 0,
+      "categories": [],
+      "usage": "lab server",
+      "note": "Target web and SSH server (the host we defend)."
+    },
+    "172.30.0.40": {
+      "reputation": "benign",
+      "abuse_score": 0,
+      "reports": 0,
+      "categories": ["authorized-scanner"],
+      "usage": "internal IT",
+      "note": "Internal vulnerability scanner, runs every night. Its alerts look like attacks but are expected."
+    },
+    "172.30.0.50": {
+      "reputation": "benign",
+      "abuse_score": 0,
+      "reports": 0,
+      "categories": [],
+      "usage": "employee workstation",
+      "note": "Normal user browsing the app and logging in over SSH."
+    },
+    "172.30.0.66": {
+      "reputation": "malicious",
+      "abuse_score": 100,
+      "reports": 412,
+      "categories": ["brute-force", "ssh", "web-app-attack", "port-scan"],
+      "usage": "unknown",
+      "last_reported": "2026-12-06T22:14:00Z",
+      "note": "Attacker container used in the live demo."
+    },
+    "203.0.113.10": {
+      "reputation": "malicious",
+      "abuse_score": 100,
+      "reports": 1873,
+      "categories": ["brute-force", "ssh"],
+      "usage": "data center/hosting",
+      "last_reported": "2026-12-05T03:41:00Z",
+      "note": "Known SSH brute-force source."
+    },
+    "203.0.113.23": {
+      "reputation": "malicious",
+      "abuse_score": 96,
+      "reports": 640,
+      "categories": ["port-scan", "web-app-attack"],
+      "usage": "data center/hosting",
+      "last_reported": "2026-12-04T18:02:00Z",
+      "note": "Mass web scanner (directory brute force, exposed .env and .git probes)."
+    },
+    "203.0.113.45": {
+      "reputation": "malicious",
+      "abuse_score": 88,
+      "reports": 97,
+      "categories": ["web-app-attack", "sql-injection"],
+      "usage": "data center/hosting",
+      "last_reported": "2026-11-29T11:30:00Z",
+      "note": "Reported for SQL injection against login forms."
+    },
+    "203.0.113.77": {
+      "reputation": "malicious",
+      "abuse_score": 100,
+      "reports": 2210,
+      "categories": ["hacking", "exploited-host"],
+      "usage": "data center/hosting",
+      "last_reported": "2026-12-06T09:12:00Z",
+      "note": "Botnet node: exploit attempts and payload downloads."
+    },
+    "203.0.113.90": {
+      "reputation": "malicious",
+      "abuse_score": 74,
+      "reports": 31,
+      "categories": ["web-app-attack"],
+      "usage": "data center/hosting",
+      "last_reported": "2026-11-20T15:47:00Z",
+      "note": "Command injection attempts against search forms."
+    },
+    "198.51.100.14": {
+      "reputation": "unclear",
+      "abuse_score": 52,
+      "reports": 64,
+      "categories": ["tor-exit"],
+      "usage": "reserved",
+      "last_reported": "2026-12-01T20:10:00Z",
+      "note": "Tor exit node: shared by many users, some of them abusive."
+    },
+    "198.51.100.20": {
+      "reputation": "benign",
+      "abuse_score": 0,
+      "reports": 0,
+      "categories": ["monitoring"],
+      "usage": "commercial",
+      "note": "Uptime monitoring service, requests / every minute."
+    },
+    "198.51.100.21": {
+      "reputation": "benign",
+      "abuse_score": 2,
+      "reports": 1,
+      "categories": ["search-engine-crawler"],
+      "usage": "search engine spider",
+      "last_reported": "2026-06-11T07:00:00Z",
+      "note": "Search engine crawler. Follows dead links, so it causes 404s."
+    },
+    "198.51.100.30": {
+      "reputation": "benign",
+      "abuse_score": 0,
+      "reports": 0,
+      "categories": [],
+      "usage": "corporate",
+      "note": "Partner company office (shared VPN exit). Its staff log in over SSH."
+    },
+    "198.51.100.40": {
+      "reputation": "unclear",
+      "abuse_score": 15,
+      "reports": 3,
+      "categories": ["port-scan"],
+      "usage": "data center/hosting",
+      "last_reported": "2026-09-02T13:25:00Z",
+      "note": "Cloud VM, a few old scan reports. Could be a researcher or a reused attack box."
+    },
+    "198.51.100.41": {
+      "reputation": "unclear",
+      "abuse_score": 35,
+      "reports": 12,
+      "categories": ["brute-force"],
+      "usage": "commercial VPN",
+      "last_reported": "2026-11-15T21:40:00Z",
+      "note": "Consumer VPN exit: legitimate users and occasional brute forcing."
+    },
+    "198.51.100.42": {
+      "reputation": "unclear",
+      "abuse_score": 8,
+      "reports": 1,
+      "categories": ["web-app-attack"],
+      "usage": "fixed line ISP",
+      "last_reported": "2026-10-28T10:05:00Z",
+      "note": "Residential address with one old report."
+    }
+  }
+}

@@ -12,6 +12,7 @@ cd soc-agent
 make install   # uv sync: exact versions from uv.lock
 uv run pre-commit install   # style checks before every commit
 cp .env.example .env        # then put your own keys in .env (never committed)
+make check-keys             # each key gets one real call; the keys are never printed
 make lint
 make test
 ```
