@@ -9,11 +9,18 @@ OSSEC_CONF=/var/ossec/etc/ossec.conf
 
 # Point the agent at the manager and set the enrollment name.
 sed -i "s|<address>.*</address>|<address>${WAZUH_MANAGER}</address>|" "$OSSEC_CONF"
-# Match only real (uncommented) tags: the default config has examples in comments.
+# Set the enrollment name. The default agent config has no <enrollment> block,
+# so add one inside <client> when it's missing. Only uncommented tags count.
 if grep -qE '^[[:space:]]*<agent_name>' "$OSSEC_CONF"; then
   sed -i -E "s|^([[:space:]]*)<agent_name>.*</agent_name>|\\1<agent_name>${WAZUH_AGENT_NAME}</agent_name>|" "$OSSEC_CONF"
+elif grep -qE '^[[:space:]]*<enrollment>' "$OSSEC_CONF"; then
+  sed -i -E "0,/^[[:space:]]*<enrollment>/s|^([[:space:]]*)<enrollment>|\\1<enrollment>\\n\\1  <agent_name>${WAZUH_AGENT_NAME}</agent_name>|" "$OSSEC_CONF"
 else
-  sed -i "0,/<enrollment>/s|<enrollment>|<enrollment>\n      <agent_name>${WAZUH_AGENT_NAME}</agent_name>|" "$OSSEC_CONF"
+  sed -i -E "0,/^[[:space:]]*<\\/client>/s|^([[:space:]]*)</client>|\\1  <enrollment>\\n\\1    <enabled>yes</enabled>\\n\\1    <agent_name>${WAZUH_AGENT_NAME}</agent_name>\\n\\1  </enrollment>\\n\\1</client>|" "$OSSEC_CONF"
+fi
+if ! grep -qE "^[[:space:]]*<agent_name>${WAZUH_AGENT_NAME}</agent_name>" "$OSSEC_CONF"; then
+  echo "[entrypoint] ERROR: could not set agent_name in $OSSEC_CONF" >&2
+  exit 1
 fi
 
 stop_all() {
