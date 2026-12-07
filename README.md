@@ -16,6 +16,33 @@ make lint
 make test
 ```
 
+## Lab
+
+The Docker lab (`lab/docker-compose.yml`) runs 4 containers on the bridge network `soc-lab` (`172.30.0.0/24`):
+
+| Container | IP | What it is |
+|---|---|---|
+| `wazuh-manager` | 172.30.0.10 | Wazuh manager 4.14.11, standalone (no indexer, dashboard or Filebeat). Enrollment on 1515, API on 55000 |
+| `target` | 172.30.0.20 | Ubuntu: nginx mock app (`/`, `/search?q=`, `/login`), sshd, Wazuh agent `target`, iptables |
+| `attacker` | 172.30.0.66 | Alpine with curl, ffuf, hydra. Run attacks from here, never from the host |
+| `user` | 172.30.0.50 | Alpine with curl, for benign traffic |
+
+```bash
+make lab-up      # build and start (first build takes a few minutes)
+make lab-check   # RAM < 2.2 GB, agent Active, attacker -> http://target/ returns 200 (waits up to 90 s for the agent)
+make lab-down    # stop and remove the containers (the agent re-enrolls on the next start)
+docker exec attacker curl -I http://target/
+```
+
+Ports are published on `127.0.0.1` only (the lab runs on a public VPS): the Wazuh API on `55000` and the mock app on `8080`. From your laptop, open an SSH tunnel:
+
+```bash
+ssh -N -L 55000:127.0.0.1:55000 -L 8080:127.0.0.1:8080 <you>@<vps>
+curl -k -u wazuh:wazuh -X POST "https://127.0.0.1:55000/security/user/authenticate?raw=true"
+```
+
+The API keeps its default credentials (`wazuh` / `wazuh`), which is only acceptable because port 55000 never listens on a public interface. Never change a port mapping to `0.0.0.0`.
+
 ## How we work
 
 1. Take a ticket from the [issues](https://github.com/anouaramghar/soc-agent/issues) whose **Needs** are closed, and assign yourself. One ticket at a time.

@@ -1,0 +1,80 @@
+# SOC lab (T01): Wazuh manager + target + attacker + user on one bridge network.
+# Start: make lab-up   Stop: make lab-down   Check: make lab-check
+#
+# SECURITY: this runs on a public VPS. Ports are published on 127.0.0.1 ONLY
+# (reach them through an SSH tunnel). Never publish on 0.0.0.0: the Wazuh API
+# keeps its default credentials, which is acceptable only because of this.
+
+name: soc-lab
+
+x-wazuh-version: &wazuh_version "4.14.11"
+
+services:
+  wazuh-manager:
+    image: wazuh/wazuh-manager:4.14.11
+    container_name: wazuh-manager
+    hostname: wazuh-manager
+    restart: unless-stopped
+    mem_limit: 1280m
+    ulimits:
+      nofile: { soft: 655360, hard: 655360 }
+    volumes:
+      - ./wazuh/ossec.conf:/wazuh-config-mount/etc/ossec.conf:ro
+      - ./wazuh/filebeat-run:/etc/services.d/filebeat/run:ro
+    ports:
+      - "127.0.0.1:55000:55000"   # Wazuh API (JWT auth), localhost only
+    networks:
+      soclab:
+        ipv4_address: 172.30.0.10
+
+  target:
+    build:
+      context: ./target
+      args:
+        WAZUH_VERSION: *wazuh_version
+    image: soc-lab/target:4.14.11
+    container_name: target
+    hostname: target
+    restart: unless-stopped
+    mem_limit: 512m
+    cap_add: [NET_ADMIN]
+    environment:
+      WAZUH_MANAGER: wazuh-manager
+      WAZUH_AGENT_NAME: target
+    depends_on: [wazuh-manager]
+    ports:
+      - "127.0.0.1:8080:80"   # mock app, localhost only
+    networks:
+      soclab:
+        ipv4_address: 172.30.0.20
+
+  attacker:
+    build: ./attacker
+    image: soc-lab/attacker:lab
+    container_name: attacker
+    hostname: attacker
+    restart: unless-stopped
+    mem_limit: 192m
+    networks:
+      soclab:
+        ipv4_address: 172.30.0.66
+
+  user:
+    build: ./user
+    image: soc-lab/user:lab
+    container_name: user
+    hostname: user
+    restart: unless-stopped
+    mem_limit: 64m
+    networks:
+      soclab:
+        ipv4_address: 172.30.0.50
+
+networks:
+  soclab:
+    name: soc-lab
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+          gateway: 172.30.0.1
