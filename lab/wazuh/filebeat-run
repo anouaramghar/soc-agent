@@ -1,0 +1,6 @@
+#!/bin/sh
+# Stub for the image's s6 Filebeat service (/etc/services.d/filebeat/run).
+# The lab has no indexer, so real Filebeat would loop on connection errors.
+# s6 stops the whole container if this service exits, so it just sleeps.
+echo >&2 "Filebeat disabled in the lab (no indexer)"
+exec sleep infinity
