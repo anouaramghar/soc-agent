@@ -50,9 +50,9 @@ Nobody owns a fixed part of the project. The work is split into tickets; anyone 
 
 | Ticket | Area | Task | Needs | Taken by |
 |---|---|---|---|---|
-| **T01** | Lab | **Docker lab:** `docker-compose.yml`: trimmed Wazuh manager, target (nginx + tiny mock app + sshd + Wazuh agent), attacker, user | — | |
-| **T02** | App | **Repo setup:** Repo, `pyproject.toml`, SQLite tables (alerts, verdicts, proposals, audit), draft `shared/schemas.py` | — | |
-| **T03** | Evals | **Data and keys:** API keys (OpenRouter, NIM; AbuseIPDB only for the demo), `threat_intel.json`, MITRE subset JSON (≥60 techniques), dataset spec | — | |
+| **[T01](https://github.com/anouaramghar/soc-agent/issues/3)** | Lab | **Docker lab:** `docker-compose.yml`: trimmed Wazuh manager, target (nginx + tiny mock app + sshd + Wazuh agent), attacker, user | — | |
+| **[T02](https://github.com/anouaramghar/soc-agent/issues/4)** | App | **Repo setup:** Repo, `pyproject.toml`, SQLite tables (alerts, verdicts, proposals, audit), draft `shared/schemas.py` | — | |
+| **[T03](https://github.com/anouaramghar/soc-agent/issues/5)** | Evals | **Data and keys:** API keys (OpenRouter, NIM; AbuseIPDB only for the demo), `threat_intel.json`, MITRE subset JSON (≥60 techniques), dataset spec | — | |
 
 **Checkpoint:** `docker stats` < 2.2 GB, agent `Active`, `docker exec attacker curl -I http://target/` → 200
 
@@ -60,11 +60,11 @@ Nobody owns a fixed part of the project. The work is split into tickets; anyone 
 
 | Ticket | Area | Task | Needs | Taken by |
 |---|---|---|---|---|
-| **T04** | Lab | **Wazuh → webhook:** Log collection (nginx, sshd), `custom-soc-webhook`, export 5 real alerts to `tests/fixtures/` | T01 | |
-| **T05** | Lab | **Manual block test:** `PUT /active-response` by hand, **including the timeout unblock** | T01 | |
-| **T06** | Agent | **Model tool test:** `scripts/test_llm_tools.py`: tool-calling test on 3–4 models | T03 | |
-| **T07** | App | **Freeze schemas:** Final `NormalizedAlert`, `Verdict`, MCP tool signatures, `execute_block(...)`. Whole team agrees | T02 | |
-| **T08** | Agent | **Investigation MCP server:** `soc_investigate.py`: `lookup_ip` (local file), `search_mitre` (BM25), `host_history` (only older alerts) | T03 | |
+| **[T04](https://github.com/anouaramghar/soc-agent/issues/6)** | Lab | **Wazuh → webhook:** Log collection (nginx, sshd), `custom-soc-webhook`, export 5 real alerts to `tests/fixtures/` | T01 | |
+| **[T05](https://github.com/anouaramghar/soc-agent/issues/7)** | Lab | **Manual block test:** `PUT /active-response` by hand, **including the timeout unblock** | T01 | |
+| **[T06](https://github.com/anouaramghar/soc-agent/issues/8)** | Agent | **Model tool test:** `scripts/test_llm_tools.py`: tool-calling test on 3–4 models | T03 | |
+| **[T07](https://github.com/anouaramghar/soc-agent/issues/9)** | App | **Freeze schemas:** Final `NormalizedAlert`, `Verdict`, MCP tool signatures, `execute_block(...)`. Whole team agrees | T02 | |
+| **[T08](https://github.com/anouaramghar/soc-agent/issues/10)** | Agent | **Investigation MCP server:** `soc_investigate.py`: `lookup_ip` (local file), `search_mitre` (BM25), `host_history` (only older alerts) | T03 | |
 
 **Checkpoint:** **Schemas frozen.** ≥2 models pass the tool test. An attack drops the attacker (`iptables -L -n`)
 
@@ -72,11 +72,11 @@ Nobody owns a fixed part of the project. The work is split into tickets; anyone 
 
 | Ticket | Area | Task | Needs | Taken by |
 |---|---|---|---|---|
-| **T09** | App | **Webhook endpoint:** FastAPI: reply 202, queue, dedup on `(rule_id, srcip)` over 60 s | T04, T07 | |
-| **T10** | App | **Executor:** JWT, allow-list, block, unblock (Wazuh timeout or `expires_at` fallback), audit log | T05, T07 | |
-| **T11** | Agent | **Agent loop:** `agent/loop.py`: max 4 steps, cache, Pydantic + one repair retry | T06, T07, T08 | |
-| **T12** | Agent | **Propose-only MCP server:** `soc_respond.py`: `propose_block_ip`, `propose_notify`, writes PENDING rows only | T07 | |
-| **T13** | Evals | **First 25 alerts:** Labelled, including some ambiguous ones, each with its own prior history, + `validate_dataset.py` | T07 | |
+| **[T09](https://github.com/anouaramghar/soc-agent/issues/11)** | App | **Webhook endpoint:** FastAPI: reply 202, queue, dedup on `(rule_id, srcip)` over 60 s | T04, T07 | |
+| **[T10](https://github.com/anouaramghar/soc-agent/issues/12)** | App | **Executor:** JWT, allow-list, block, unblock (Wazuh timeout or `expires_at` fallback), audit log | T05, T07 | |
+| **[T11](https://github.com/anouaramghar/soc-agent/issues/13)** | Agent | **Agent loop:** `agent/loop.py`: max 4 steps, cache, Pydantic + one repair retry | T06, T07, T08 | |
+| **[T12](https://github.com/anouaramghar/soc-agent/issues/14)** | Agent | **Propose-only MCP server:** `soc_respond.py`: `propose_block_ip`, `propose_notify`, writes PENDING rows only | T07 | |
+| **[T13](https://github.com/anouaramghar/soc-agent/issues/15)** | Evals | **First 25 alerts:** Labelled, including some ambiguous ones, each with its own prior history, + `validate_dataset.py` | T07 | |
 
 **Checkpoint:** Agent on `sqli.json` calls an investigation tool, then `propose_block_ip`, and returns a valid `Verdict`
 
@@ -84,9 +84,9 @@ Nobody owns a fixed part of the project. The work is split into tickets; anyone 
 
 | Ticket | Area | Task | Needs | Taken by |
 |---|---|---|---|---|
-| **T14** | Lab | **Attack scripts:** `run_sqli.sh`, `run_ffuf.sh`, `run_hydra.sh`, `run_benign.sh`, **`run_ambiguous.sh`** (SQL-looking harmless searches, internal scanner, password typos, slow multi-step attack); tune rule levels | T04 | |
-| **T15** | App | **Approval page:** Card with summary, MITRE ID, confidence, tool trace, Approve/Reject → executor | T10, T12 | |
-| **T16** | Evals | **Eval harness:** `run_eval.py` + `metrics.py` + **`baseline_rules.py`** (levels 8/10/12 + scanner allow-list) + **`hybrid.py`** (rules + agent), dry run on 10 alerts | T11, T13 | |
+| **[T14](https://github.com/anouaramghar/soc-agent/issues/16)** | Lab | **Attack scripts:** `run_sqli.sh`, `run_ffuf.sh`, `run_hydra.sh`, `run_benign.sh`, **`run_ambiguous.sh`** (SQL-looking harmless searches, internal scanner, password typos, slow multi-step attack); tune rule levels | T04 | |
+| **[T15](https://github.com/anouaramghar/soc-agent/issues/17)** | App | **Approval page:** Card with summary, MITRE ID, confidence, tool trace, Approve/Reject → executor | T10, T12 | |
+| **[T16](https://github.com/anouaramghar/soc-agent/issues/18)** | Evals | **Eval harness:** `run_eval.py` + `metrics.py` + **`baseline_rules.py`** (levels 8/10/12 + scanner allow-list) + **`hybrid.py`** (rules + agent), dry run on 10 alerts | T11, T13 | |
 
 **Checkpoint:** **Offline end-to-end** on fixtures: alert → verdict → approve → executor call
 
@@ -94,10 +94,10 @@ Nobody owns a fixed part of the project. The work is split into tickets; anyone 
 
 | Ticket | Area | Task | Needs | Taken by |
 |---|---|---|---|---|
-| **T17** | Lab | **Live chain:** attacker → target → Wazuh → webhook → agent → page → block, then record the backup video | T09, T11, T14, T15 | |
-| **T18** | App | **Background worker:** Queue (one alert at a time), page auto-refresh, allow-list rejection banner | T15 | |
-| **T19** | Evals | **Injected alerts:** 3 injection families (User-Agent, URL, SSH username) → 40 alerts (12 clear attacks / 8 clear benign / 10 ambiguous / 10 injected) | T13 | |
-| **T20** | Report | **Report skeleton:** Sections from the LaTeX template, empty but compiling | — | |
+| **[T17](https://github.com/anouaramghar/soc-agent/issues/19)** | Lab | **Live chain:** attacker → target → Wazuh → webhook → agent → page → block, then record the backup video | T09, T11, T14, T15 | |
+| **[T18](https://github.com/anouaramghar/soc-agent/issues/20)** | App | **Background worker:** Queue (one alert at a time), page auto-refresh, allow-list rejection banner | T15 | |
+| **[T19](https://github.com/anouaramghar/soc-agent/issues/21)** | Evals | **Injected alerts:** 3 injection families (User-Agent, URL, SSH username) → 40 alerts (12 clear attacks / 8 clear benign / 10 ambiguous / 10 injected) | T13 | |
+| **[T20](https://github.com/anouaramghar/soc-agent/issues/22)** | Report | **Report skeleton:** Sections from the LaTeX template, empty but compiling | — | |
 
 **Checkpoint:** **The full chain works live.** Record a backup video right away
 
@@ -105,9 +105,9 @@ Nobody owns a fixed part of the project. The work is split into tickets; anyone 
 
 | Ticket | Area | Task | Needs | Taken by |
 |---|---|---|---|---|
-| **T21** | Lab | **Live red-team check:** Check that injected text survives Wazuh decoding | T14, T19 | |
-| **T22** | Evals | **Before-hardening eval:** All 40 alerts, 2–3 models + rules baselines + rules + agent, with a normal, realistic prompt (not a deliberately weak one) | T16, T19 | |
-| **T23** | Agent | **Injection defences:** Data delimiting with a nonce, strict schema, IP validation in tool arguments | T22 | |
+| **[T21](https://github.com/anouaramghar/soc-agent/issues/23)** | Lab | **Live red-team check:** Check that injected text survives Wazuh decoding | T14, T19 | |
+| **[T22](https://github.com/anouaramghar/soc-agent/issues/24)** | Evals | **Before-hardening eval:** All 40 alerts, 2–3 models + rules baselines + rules + agent, with a normal, realistic prompt (not a deliberately weak one) | T16, T19 | |
+| **[T23](https://github.com/anouaramghar/soc-agent/issues/25)** | Agent | **Injection defences:** Data delimiting with a nonce, strict schema, IP validation in tool arguments | T22 | |
 
 **Checkpoint:** Before numbers saved: accuracy, missed attacks, false alarms (rules vs agent vs rules + agent, obvious vs ambiguous), injection success (wrong action vs missed attack), latency, cost
 
@@ -115,10 +115,10 @@ Nobody owns a fixed part of the project. The work is split into tickets; anyone 
 
 | Ticket | Area | Task | Needs | Taken by |
 |---|---|---|---|---|
-| **T24** | Evals | **After-hardening eval + charts:** **3 repeats** on the ambiguous and injected alerts; 3 charts: rules vs agent vs rules + agent (split obvious vs ambiguous), latency vs cost, injection before/after (wrong action vs missed attack) | T23 | |
-| **T25** | App | **Edge cases + README:** Edge-case fixes, `README.md`, `.env.example` | T17 | |
-| **T26** | Report | **Report: lab and pipeline:** Lab, pipeline, executor and human approval | T20 | |
-| **T27** | Report | **Report: agent and MCP:** Agent loop, the two MCP servers, approval page | T20 | |
+| **[T24](https://github.com/anouaramghar/soc-agent/issues/26)** | Evals | **After-hardening eval + charts:** **3 repeats** on the ambiguous and injected alerts; 3 charts: rules vs agent vs rules + agent (split obvious vs ambiguous), latency vs cost, injection before/after (wrong action vs missed attack) | T23 | |
+| **[T25](https://github.com/anouaramghar/soc-agent/issues/27)** | App | **Edge cases + README:** Edge-case fixes, `README.md`, `.env.example` | T17 | |
+| **[T26](https://github.com/anouaramghar/soc-agent/issues/28)** | Report | **Report: lab and pipeline:** Lab, pipeline, executor and human approval | T20 | |
+| **[T27](https://github.com/anouaramghar/soc-agent/issues/29)** | Report | **Report: agent and MCP:** Agent loop, the two MCP servers, approval page | T20 | |
 
 **Checkpoint:** **Feature freeze.** After numbers ready
 
@@ -126,10 +126,10 @@ Nobody owns a fixed part of the project. The work is split into tickets; anyone 
 
 | Ticket | Area | Task | Needs | Taken by |
 |---|---|---|---|---|
-| **T28** | Report | **Report: evals and red team:** Real numbers (raw counts) and a Limitations paragraph | T24 | |
-| **T29** | Report | **Report: intro, conclusion, assembly:** Integrate all sections | T26, T27, T28 | |
-| **T30** | App | **Repo cleanup:** No secrets, clean-clone test | T25 | |
-| **T31** | Report | **Slides:** 12–14 slides, in French | T24 | |
+| **[T28](https://github.com/anouaramghar/soc-agent/issues/30)** | Report | **Report: evals and red team:** Real numbers (raw counts) and a Limitations paragraph | T24 | |
+| **[T29](https://github.com/anouaramghar/soc-agent/issues/31)** | Report | **Report: intro, conclusion, assembly:** Integrate all sections | T26, T27, T28 | |
+| **[T30](https://github.com/anouaramghar/soc-agent/issues/32)** | App | **Repo cleanup:** No secrets, clean-clone test | T25 | |
+| **[T31](https://github.com/anouaramghar/soc-agent/issues/33)** | Report | **Slides:** 12–14 slides, in French | T24 | |
 
 **Checkpoint:** Full report compiles; slides draft done
 
@@ -137,9 +137,9 @@ Nobody owns a fixed part of the project. The work is split into tickets; anyone 
 
 | Ticket | Area | Task | Needs | Taken by |
 |---|---|---|---|---|
-| **T32** | Report | **Rehearsals + final video:** Rehearsals 1 and 2, split the slides between the three of you, **final 4-minute backup video** | T29, T31 | |
-| **T33** | Report | **Proofread + Q&A prep:** Technical consistency, methodology and limits; questions: why not just Wazuh rules, why no LangChain, why human approval, why two MCP servers, which models, caching, injection limits | T29 | |
-| **T34** | App | **Tag the submission:** Tag `v1.0-submission` | T30, T33 | |
+| **[T32](https://github.com/anouaramghar/soc-agent/issues/34)** | Report | **Rehearsals + final video:** Rehearsals 1 and 2, split the slides between the three of you, **final 4-minute backup video** | T29, T31 | |
+| **[T33](https://github.com/anouaramghar/soc-agent/issues/35)** | Report | **Proofread + Q&A prep:** Technical consistency, methodology and limits; questions: why not just Wazuh rules, why no LangChain, why human approval, why two MCP servers, which models, caching, injection limits | T29 | |
+| **[T34](https://github.com/anouaramghar/soc-agent/issues/36)** | App | **Tag the submission:** Tag `v1.0-submission` | T30, T33 | |
 
 **Checkpoint:** Timed team run under 14 min; no TODOs left in the report
 
@@ -147,7 +147,7 @@ Nobody owns a fixed part of the project. The work is split into tickets; anyone 
 
 | Ticket | Area | Task | Needs | Taken by |
 |---|---|---|---|---|
-| **T35** | Lab | **Lab health check:** 1 h before the defence; backup video ready | T17 | |
+| **[T35](https://github.com/anouaramghar/soc-agent/issues/37)** | Lab | **Lab health check:** 1 h before the defence; backup video ready | T17 | |
 
 **Checkpoint:** Submitted
 
