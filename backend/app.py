@@ -36,7 +36,13 @@ from pydantic import ValidationError
 
 from backend.approval import create_approval_router
 from backend.dedup import Deduplicator
-from backend.worker import INVESTIGATION_TIMEOUT, Investigation, investigate_off_loop, work
+from backend.worker import (
+    INVESTIGATION_TIMEOUT,
+    Investigation,
+    check_llm_config,
+    investigate_off_loop,
+    work,
+)
 from shared import db
 from shared.schemas import NormalizedAlert
 
@@ -162,6 +168,7 @@ def create_app(
 def app_from_env() -> FastAPI:
     """Factory for uvicorn --factory: settings come from the environment."""
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
+    check_llm_config()  # a misconfigured container must fail at startup, not on the first alert
     return create_app(
         db_path=os.environ.get("SOC_DB_PATH") or ROOT / "soc.db",
         token=os.environ.get("SOC_WEBHOOK_TOKEN", ""),

@@ -22,6 +22,14 @@ type Investigation = Callable[[NormalizedAlert], Awaitable[object]]
 log = logging.getLogger("soc.worker")
 
 
+def check_llm_config() -> None:
+    """Fail at startup, not on the first alert, when the model settings are unusable."""
+    provider = os.getenv("SOC_LLM_PROVIDER") or "openrouter"
+    if provider not in PROVIDERS:
+        raise ValueError(f"SOC_LLM_PROVIDER must be one of: {', '.join(PROVIDERS)}")
+    load_key(provider, None)  # raises if the key is missing or a placeholder; never logs it
+
+
 async def investigate_off_loop(alert: NormalizedAlert, *, db_path: Path) -> None:
     """Keep the agent's synchronous SQLite work off the API event loop."""
     api_loop = asyncio.get_running_loop()

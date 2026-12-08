@@ -217,3 +217,13 @@ def test_configured_worker_uses_stdio_tools_and_writable_cache(tmp_path, monkeyp
         assert proposal.alert_id == alert_id
         assert db.get_proposal_tool_trace(conn, proposal.id)[0]["name"] == "propose_notify"
     assert len(list(cache_dir.glob("*.json"))) == 2
+
+
+def test_llm_config_is_checked_at_startup(monkeypatch):
+    import pytest
+
+    from backend.worker import check_llm_config
+
+    monkeypatch.setenv("SOC_LLM_PROVIDER", "nope")
+    with pytest.raises(ValueError, match="SOC_LLM_PROVIDER"):
+        check_llm_config()
