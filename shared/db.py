@@ -2,11 +2,11 @@
 
 import json
 import sqlite3
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
-from shared.schemas import AuditEntry, NormalizedAlert, Proposal, ProposalStatus, Verdict
+from shared.schemas import Action, AuditEntry, NormalizedAlert, Proposal, ProposalStatus, Verdict
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS alerts (
@@ -174,6 +174,67 @@ def list_audit(conn: sqlite3.Connection) -> list[AuditEntry]:
     return [AuditEntry(**row) for row in rows]
 
 
+# Only the proposal selected for the current verdict is reviewable. Old databases without
+# a selection audit can still show a proposal when exactly one row matches the verdict.
+_REVIEWABLE = """
+    p.status = 'PENDING' AND EXISTS (
+        SELECT 1 FROM verdicts AS v
+        WHERE v.alert_id = p.alert_id AND v.action = p.action AND v.target_ip IS p.target_ip
+        AND p.id = COALESCE(
+            (SELECT coalesce(json_extract(a.details, '$.proposal_id'), 0) FROM audit AS a
+             WHERE a.actor = 'soc-agent'
+               AND a.event IN ('proposal_selected', 'proposal_selection_cleared')
+               AND json_extract(a.details, '$.alert_id') = p.alert_id
+             ORDER BY a.id DESC LIMIT 1),
+            (SELECT CASE WHEN count(*) = 1 THEN min(old.id) END FROM proposals AS old
+             WHERE old.alert_id = v.alert_id AND old.action = v.action
+               AND old.target_ip IS v.target_ip)
+        )
+    )
+"""
+
+
+def list_reviewable_proposals(conn: sqlite3.Connection) -> list[Proposal]:
+    rows = conn.execute(f"SELECT p.* FROM proposals AS p WHERE {_REVIEWABLE} ORDER BY p.id")
+    return [Proposal(**row) for row in rows]
+
+
+def decide_proposal(
+    conn: sqlite3.Connection, proposal_id: int, status: ProposalStatus
+) -> Proposal | None:
+    """Commit one human decision and its audit entry together."""
+    if status not in (ProposalStatus.APPROVED, ProposalStatus.REJECTED):
+        raise ValueError("A decision must approve or reject the proposal.")
+    with conn:
+        cursor = conn.execute(
+            f"UPDATE proposals AS p SET status = ? WHERE p.id = ? AND {_REVIEWABLE}",
+            (status, proposal_id),
+        )
+        if cursor.rowcount != 1:
+            return None
+        row = conn.execute("SELECT * FROM proposals WHERE id = ?", (proposal_id,)).fetchone()
+        proposal = Proposal(**row)
+        add_audit(
+            conn,
+            AuditEntry(
+                timestamp=datetime.now(UTC),
+                actor="approver",
+                event=f"proposal_{status.lower()}",
+                details=json.dumps({"proposal_id": proposal_id, "alert_id": proposal.alert_id}),
+            ),
+        )
+    return proposal
+
+
+def get_proposal_tool_trace(conn: sqlite3.Connection, proposal_id: int) -> list[dict]:
+    row = conn.execute(
+        "SELECT details FROM audit WHERE actor = 'soc-agent' AND event = 'proposal_tool_trace' "
+        "AND json_extract(details, '$.proposal_id') = ?",
+        (proposal_id,),
+    ).fetchone()
+    return json.loads(row["details"])["steps"] if row else []
+
+
 def finalize_investigation(
     conn: sqlite3.Connection,
     alert_id: str,
@@ -182,6 +243,19 @@ def finalize_investigation(
     selected_id: int | None,
 ) -> dict[int, int]:
     """Publish a run's verdict, staged proposals and audit together. Return the new IDs."""
+    return publish_investigation(conn, alert_id, verdict, proposals, selected_id)
+
+
+def publish_investigation(
+    conn: sqlite3.Connection,
+    alert_id: str,
+    verdict: Verdict | None,
+    proposals: Sequence[Proposal],
+    selected_id: int | None,
+    *,
+    tool_trace: Callable[[dict[int, int]], list[dict]] | None = None,
+) -> dict[int, int]:
+    """Publish the run and optionally audit its trace using the finalized proposal IDs."""
     if verdict is not None and verdict.alert_id != alert_id:
         raise ValueError("Expected a verdict for this alert.")
     selected = next((p for p in proposals if p.id == selected_id), None)
@@ -253,6 +327,15 @@ def finalize_investigation(
                 )
             event = "proposal_selected" if keep else "proposal_rejected"
             audit_rows.append((timestamp, "soc-agent", event, json.dumps(details)))
+
+        if selected_id is not None and tool_trace is not None:
+            details = {"proposal_id": ids[selected_id], "steps": tool_trace(ids)}
+            audit_rows.append((timestamp, "soc-agent", "proposal_tool_trace", json.dumps(details)))
+        if selected_id is None and verdict is not None and verdict.action != Action.IGNORE:
+            details = {"alert_id": alert_id}
+            audit_rows.append(
+                (timestamp, "soc-agent", "proposal_selection_cleared", json.dumps(details))
+            )
 
         conn.executemany(
             "INSERT INTO audit (timestamp, actor, event, details) VALUES (?, ?, ?, ?)",

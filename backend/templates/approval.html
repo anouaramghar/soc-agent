@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Response approvals · SOC agent</title>
+  <style nonce="{{ style_nonce }}">
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f2f5f8; color: #192738; font: 1rem/1.55 system-ui, sans-serif; }
+    main { width: min(52rem, 100% - 2rem); margin: 2.5rem auto 4rem; }
+    header { display: flex; justify-content: space-between; gap: 1rem; align-items: baseline; }
+    h1, h2, h3, p { margin: 0; }
+    h1 { font-size: clamp(1.5rem, 5vw, 2.125rem); line-height: 1.2; }
+    h2 { font-size: 1.125rem; }
+    h3 { font-size: 1rem; }
+    header p, dt { color: #485970; }
+    article, .empty { background: #fff; border: 1px solid #cbd5e1; border-radius: .65rem; }
+    article, .notice, .empty { margin-block-start: 1.25rem; padding: clamp(.85rem, 3vw, 1.4rem); }
+    article { display: grid; gap: 1rem; overflow-wrap: anywhere; }
+    dl { display: flex; flex-wrap: wrap; gap: .5rem 1.75rem; margin: .45rem 0 0; }
+    dt { font-size: .875rem; }
+    dd { margin: 0; }
+    section > p { margin-block-start: .35rem; }
+    a { color: #154e91; text-underline-offset: .15em; }
+    .notice { background: #e5f5ed; border-inline-start: .25rem solid #237447; }
+    .warning { background: #fff1d8; border-inline-start: .25rem solid #a65b00; padding: .75rem; }
+    .error { background: #fbe9e9; border-inline-start-color: #af3b3b; }
+    .actions { display: flex; flex-wrap: wrap; gap: .65rem; }
+    button {
+      min-height: 48px; padding: .4rem 1.05rem; border: 1px solid #566981; border-radius: .35rem;
+      background: white; color: #192738; font: inherit; font-weight: 600; cursor: pointer;
+    }
+    .approve { background: #1a4272; border-color: #1a4272; color: white; }
+    :focus-visible { outline: 3px solid #1364b1; outline-offset: 3px; }
+    summary { min-height: 48px; align-content: center; font-weight: 600; cursor: pointer; }
+    pre { margin: .35rem 0 .75rem; padding: .65rem; background: #eff3f7; white-space: pre-wrap; }
+    ol { margin: .3rem 0 0; padding-inline-start: 1.5rem; }
+    time, code { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Response approvals</h1>
+    <p>{{ cards|length }} pending</p>
+  </header>
+  {% if message %}
+  <p class="notice{% if failed %} error{% endif %}" role="status">{{ message }}</p>
+  {% endif %}
+  {% for card in cards %}
+  {% set proposal = card.proposal %}
+  {% set alert = card.alert %}
+  {% set verdict = card.verdict %}
+  <article aria-labelledby="proposal-{{ proposal.id }}">
+    <h2 id="proposal-{{ proposal.id }}">Proposal #{{ proposal.id }} · {{ alert.description }}</h2>
+    <dl>
+      <div><dt>Rule</dt><dd>{{ alert.rule_id }}</dd></div>
+      <div><dt>Level</dt><dd>{{ alert.rule_level }}</dd></div>
+      <div><dt>Source IP</dt><dd>{{ alert.srcip or 'Unavailable' }}</dd></div>
+      <div><dt>Agent</dt><dd>{{ alert.agent_name }}{% if alert.agent_id %} ({{ alert.agent_id }}){% endif %}</dd></div>
+      <div><dt>Alert time</dt><dd><time datetime="{{ alert.timestamp.isoformat() }}">{{ alert.timestamp.isoformat(sep=' ', timespec='seconds') }}</time></dd></div>
+    </dl>
+
+    <section>
+      <h3>Verdict</h3>
+      <p><strong>{{ verdict.label.value|replace('_', ' ')|capitalize }}</strong> · {{ '%.0f'|format(verdict.confidence * 100) }}% confidence</p>
+      <p>{{ verdict.reason }}</p>
+      {% if verdict.mitre_techniques %}
+      <p>MITRE ATT&amp;CK ·
+        {% for technique in verdict.mitre_techniques %}
+          {% if technique in mitre_links %}<a href="{{ mitre_links[technique] }}">{{ technique }}</a>{% else %}{{ technique }}{% endif %}{{ ', ' if not loop.last }}
+        {% endfor %}
+      </p>
+      {% endif %}
+    </section>
+
+    <section>
+      <h3>Proposed response</h3>
+      <dl>
+        <div><dt>Action</dt><dd>{{ proposal.action.value|capitalize }}</dd></div>
+        {% if proposal.action.value == 'block' %}
+        <div><dt>Target IP</dt><dd>{{ proposal.target_ip }}</dd></div>
+        <div><dt>Duration</dt><dd>{{ proposal.duration_minutes }} minute{% if proposal.duration_minutes != 1 %}s{% endif %}</dd></div>
+        {% endif %}
+      </dl>
+    </section>
+    {% if proposal.action.value == 'block' and proposal.target_ip != alert.srcip %}
+    <p class="warning"><strong>Possible prompt injection.</strong> The proposed target {{ proposal.target_ip }} differs from the alert source IP ({{ alert.srcip or 'unavailable' }}).</p>
+    {% endif %}
+
+    <details>
+      <summary>Tool trace{% if card.trace %} ({{ card.trace|length }}){% endif %}</summary>
+      {% if card.trace %}
+      <ol>
+        {% for step in card.trace %}
+        <li>
+          <strong>{{ step.name }}</strong>{% if step.is_error %} · Error{% endif %}{% if step.cached %} · Cached{% endif %}
+          {% if step.outcome %} · {{ step.outcome|replace('_', ' ') }}{% endif %}
+          <pre>Arguments: {{ step.arguments|tojson(indent=2) }}
+Result: {{ step.result|tojson(indent=2) }}</pre>
+        </li>
+        {% endfor %}
+      </ol>
+      {% else %}
+      <p>No tool trace recorded.</p>
+      {% endif %}
+    </details>
+
+    <div class="actions">
+      {% for decision in ('approve', 'reject') %}
+      <form method="post" aria-labelledby="{{ decision }}-{{ proposal.id }} proposal-{{ proposal.id }}"
+            action="{{ url_for('approval_decision', proposal_id=proposal.id, decision=decision).path }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token(proposal.id, decision) }}">
+        <button type="submit" class="{{ decision }}" id="{{ decision }}-{{ proposal.id }}">{{ decision|capitalize }}</button>
+      </form>
+      {% endfor %}
+    </div>
+  </article>
+  {% else %}
+  <p class="empty">No proposals are awaiting review.</p>
+  {% endfor %}
+</main>
+</body>
+</html>
