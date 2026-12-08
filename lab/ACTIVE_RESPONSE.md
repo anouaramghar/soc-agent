@@ -1,6 +1,6 @@
 # Wazuh active response in the lab
 
-Run `make lab-up`, `make lab-check`, then `make block-test` from the repository root. The test needs Docker access and `jq`. It verifies that the Wazuh 4.14.11 API blocks `172.30.0.66` on `target`, that `user` can still reach nginx, and that Wazuh removes the DROP rules after 60 seconds. If the lab uses rotated credentials, export `WAZUH_API_USER` and `WAZUH_API_PASSWORD` before running the test.
+Run `make lab-up`, `make lab-check`, then `make block-test` from the repository root. The test needs Docker access, `uv` and `jq`. It verifies that the Wazuh 4.14.11 API blocks `172.30.0.66` on `target`, that `user` can still reach nginx, and that Wazuh removes the DROP rules after 60 seconds. It reads `WAZUH_API_USER` and `WAZUH_API_PASSWORD` from the repository’s `.env`.
 
 ## Send the request by hand
 

@@ -7,6 +7,10 @@ WAZUH_MANAGER="${WAZUH_MANAGER:-wazuh-manager}"
 WAZUH_AGENT_NAME="${WAZUH_AGENT_NAME:-target}"
 OSSEC_CONF=/var/ossec/etc/ossec.conf
 
+: "${WAZUH_ENROLLMENT_PASSWORD:?Set WAZUH_ENROLLMENT_PASSWORD}"
+install -o root -g wazuh -m 640 /dev/null /var/ossec/etc/authd.pass
+printf '%s\n' "$WAZUH_ENROLLMENT_PASSWORD" > /var/ossec/etc/authd.pass
+
 # Point the agent at the manager and set the enrollment name.
 sed -i "s|<address>.*</address>|<address>${WAZUH_MANAGER}</address>|" "$OSSEC_CONF"
 # Set the enrollment name. The default agent config has no <enrollment> block,

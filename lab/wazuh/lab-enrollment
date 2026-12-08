@@ -1,0 +1,9 @@
+#!/usr/bin/with-contenv bash
+set -euo pipefail
+
+# The upstream 0-wazuh-init populates /var/ossec/etc before this hook.
+# Stop s6 if the file cannot be installed, so authd never falls back to a
+# random password in the logs.
+trap 's6-svscanctl -t /var/run/s6/services' ERR
+install -o root -g wazuh -m 640 /dev/null /var/ossec/etc/authd.pass
+printf '%s\n' "$WAZUH_ENROLLMENT_PASSWORD" > /var/ossec/etc/authd.pass
