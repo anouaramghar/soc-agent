@@ -3,7 +3,7 @@ import re
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from threading import Barrier
 
 import pytest
@@ -36,7 +36,7 @@ def dispatched(database, monkeypatch):
         with closing(db.connect(database)) as conn:
             [approved] = db.list_proposals(conn, ProposalStatus.APPROVED)
             assert approved.id == proposal_id
-            assert decisions(conn) == [("proposal_approved", proposal_id)]
+            assert ("proposal_approved", proposal_id) in decisions(conn)
         calls.append(proposal_id)
         return approved
 
@@ -44,13 +44,21 @@ def dispatched(database, monkeypatch):
     return calls
 
 
-def queue(database, alert_id="alert-1", *, target="192.0.2.12", source="192.0.2.12"):
+def queue(
+    database,
+    alert_id="alert-1",
+    *,
+    target="192.0.2.12",
+    source="192.0.2.12",
+    timestamp=None,
+    rule="5712",
+):
     now = datetime(2026, 12, 8, 20, 0, tzinfo=UTC)
     action = Action.BLOCK if target else Action.NOTIFY
     alert = NormalizedAlert(
         id=alert_id,
-        timestamp=now,
-        rule_id="5712",
+        timestamp=timestamp or now,
+        rule_id=rule,
         rule_level=10,
         description=f'SSH failures on {alert_id} <img src=x onerror="alert(1)">',
         srcip=source,
@@ -147,6 +155,32 @@ def test_mismatched_block_target_has_warning(client, database, source):
     assert "198.51.100.22" in page
 
 
+def test_block_card_groups_three_alerts_with_newest_first(client, database):
+    newest = queue(
+        database, "newest", timestamp=datetime(2026, 12, 8, 20, 1, tzinfo=UTC), rule="5763"
+    )
+    queue(database, "older", rule="5503", source="198.51.100.22")
+    queue(database, "other", rule="5760", source=None)
+
+    page = client.get("/approval/list", auth=AUTH).text
+    assert page.count("<article ") == 1
+    assert f"Proposal #{newest} · SSH failures on newest" in page
+    assert page.count('class="approve"') == page.count('class="reject"') == 1
+    assert page.count("True positive</strong> · 94% confidence") == 3
+    assert page.count("2026-12-08 20:00:00+00:00") == 2
+    assert "SSH failures on older &lt;img" in page and "Rule 5503 · Level 10" in page
+    assert "SSH failures on other &lt;img" in page and "Rule 5760 · Level 10" in page
+    assert page.count("Possible prompt injection") == 2
+    assert "differs from the alert source IP (198.51.100.22)" in page
+    assert "differs from the alert source IP (unavailable)" in page
+    assert "<img" not in page
+
+    queue(database, "another-ip", target="198.51.100.99")
+    queue(database, "notify-1", target=None)
+    queue(database, "notify-2", target=None)
+    assert client.get("/approval/list", auth=AUTH).text.count("<article ") == 4
+
+
 def test_approval_list_requires_auth_escapes_text_and_preserves_csrf(client, database):
     proposal_id = queue(database)
     assert client.get("/approval/list").status_code == 401
@@ -176,20 +210,137 @@ def test_approve_dispatches_once(client, database, dispatched):
     assert dispatched == [proposal_id]
 
 
+def test_approve_group_audits_all_decisions_before_dispatch(client, database, monkeypatch):
+    newest = queue(database, "newest", timestamp=datetime(2026, 12, 8, 20, 1, tzinfo=UTC))
+    older = [queue(database, f"older-{i}") for i in range(2)]
+    other_target = queue(database, "other-target", target="198.51.100.22")
+    dispatched = []
+
+    def execute(proposal_id):
+        with closing(db.connect(database)) as conn:
+            [approved] = db.list_proposals(conn, ProposalStatus.APPROVED)
+            assert approved.id == proposal_id == newest
+            assert [p.id for p in db.list_proposals(conn, ProposalStatus.REJECTED)] == older
+            assert [p.id for p in db.list_proposals(conn, ProposalStatus.PENDING)] == [other_target]
+            entries = [
+                json.loads(entry.details)
+                for entry in db.list_audit(conn)
+                if entry.actor == "approver" and entry.event == "proposal_rejected"
+            ]
+            assert {entry["proposal_id"]: entry["reason"] for entry in entries} == {
+                proposal_id: f"superseded: same target approved in proposal #{newest}"
+                for proposal_id in older
+            }
+        dispatched.append(proposal_id)
+
+    monkeypatch.setattr(executor, "execute_block", execute)
+    page = client.get("/approval", auth=AUTH).text
+    data = {"csrf_token": form_token(page, newest, "approve")}
+    url = f"/approval/{newest}/approve"
+    assert client.post(url, auth=AUTH, data=data).status_code == 200
+    assert client.post(url, auth=AUTH, data=data).status_code == 409
+    assert dispatched == [newest]
+
+
+def test_reject_group_preserves_other_cards(client, database, dispatched):
+    older = queue(database)
+    newest = queue(database, "newest")
+    notify = queue(database, "notify", target=None)
+    page = client.get("/approval", auth=AUTH).text
+    response = client.post(
+        f"/approval/{newest}/reject",
+        auth=AUTH,
+        data={"csrf_token": form_token(page, newest, "reject")},
+    )
+    assert response.status_code == 200
+    assert dispatched == []
+    with closing(db.connect(database)) as conn:
+        assert decisions(conn) == [("proposal_rejected", newest), ("proposal_rejected", older)]
+        assert [p.id for p in db.list_proposals(conn, ProposalStatus.PENDING)] == [notify]
+
+
+def test_active_block_hides_approve_and_reject_still_works(client, database, dispatched):
+    approved_id = queue(database)
+    page = client.get("/approval", auth=AUTH).text
+    response = client.post(
+        f"/approval/{approved_id}/approve",
+        auth=AUTH,
+        data={"csrf_token": form_token(page, approved_id, "approve")},
+    )
+    assert response.status_code == 200
+    pending_id = queue(database, "follow-up")
+    with closing(db.connect(database)) as conn:
+        [approval] = [entry for entry in db.list_audit(conn) if entry.event == "proposal_approved"]
+        expires = approval.timestamp + timedelta(minutes=1)
+
+    page = client.get("/approval/list", auth=AUTH).text
+    assert 'class="approve"' not in page
+    assert f'already blocked until <time datetime="{expires.isoformat()}">{expires:%H:%M}' in page
+    response = client.post(
+        f"/approval/{pending_id}/reject",
+        auth=AUTH,
+        data={"csrf_token": form_token(page, pending_id, "reject")},
+    )
+    assert response.status_code == 200
+    assert dispatched == [approved_id]
+
+
+def test_active_block_rechecks_stale_post_and_approval_returns_at_expiry(
+    client, database, dispatched
+):
+    earlier = queue(database)
+    newest = queue(database, "newest")
+    page = client.get("/approval", auth=AUTH).text
+    data = {"csrf_token": form_token(page, newest, "approve")}
+    with closing(db.connect(database)) as conn:
+        # Simulate an approval from the previous single-proposal flow.
+        db.decide_proposal(conn, earlier, ProposalStatus.APPROVED)
+
+    response = client.post(f"/approval/{newest}/approve", auth=AUTH, data=data)
+    assert response.status_code == 409
+    assert "already blocked until" in response.text
+    assert dispatched == []
+    with closing(db.connect(database)) as conn, conn:
+        assert [p.id for p in db.list_reviewable_proposals(conn)] == [newest]
+        conn.execute(
+            "UPDATE audit SET timestamp = ? WHERE event = 'proposal_approved'",
+            ((datetime.now(UTC) - timedelta(minutes=1)).isoformat(),),
+        )
+
+    page = client.get("/approval/list", auth=AUTH).text
+    assert "already blocked until" not in page
+    assert form_token(page, newest, "approve") == data["csrf_token"]
+
+
+def test_approve_requires_review_of_newest_alert(client, database, dispatched):
+    older = queue(database)
+    page = client.get("/approval", auth=AUTH).text
+    newest = queue(database, "newest")
+    response = client.post(
+        f"/approval/{older}/approve",
+        auth=AUTH,
+        data={"csrf_token": form_token(page, older, "approve")},
+    )
+    assert response.status_code == 409
+    assert form_token(response.text, newest, "approve")
+    assert dispatched == []
+
+
 @pytest.mark.parametrize("other_decision", ["approve", "reject"])
 def test_concurrent_decisions_have_one_winner(
     client, database, dispatched, monkeypatch, other_decision
 ):
-    proposal_id = queue(database)
+    older_id = queue(database)
+    proposal_id = queue(database, "alert-2")
     page = client.get("/approval", auth=AUTH).text
     barrier = Barrier(2, timeout=5)
-    original = db.decide_proposal
+    original = db.decide_proposal_group
 
     def decide_together(*args):
         barrier.wait()
         return original(*args)
 
-    monkeypatch.setattr(db, "decide_proposal", decide_together)
+    monkeypatch.setattr(db, "decide_proposal_group", decide_together)
 
     def submit(decision):
         return client.post(
@@ -203,8 +354,12 @@ def test_concurrent_decisions_have_one_winner(
 
     assert sorted(response.status_code for response in responses) == [200, 409]
     with closing(db.connect(database)) as conn:
-        [proposal] = db.list_proposals(conn)
-        assert decisions(conn) == [(f"proposal_{proposal.status.lower()}", proposal_id)]
+        older, proposal = db.list_proposals(conn)
+        assert older.status == ProposalStatus.REJECTED
+        assert decisions(conn) == [
+            (f"proposal_{proposal.status.lower()}", proposal_id),
+            ("proposal_rejected", older_id),
+        ]
         assert dispatched == ([proposal_id] if proposal.status == ProposalStatus.APPROVED else [])
 
 
@@ -233,7 +388,7 @@ def test_reject_or_approve_notification_never_dispatches(
 
 def test_auth_and_csrf_refusals(client, database, dispatched):
     proposal_id = queue(database)
-    second_id = queue(database, "alert-2")
+    second_id = queue(database, "alert-2", target="198.51.100.22")
     url = f"/approval/{proposal_id}/approve"
     assert client.get("/approval").status_code == 401
     assert client.get("/approval", auth=(AUTH[0], "bad-secret")).status_code == 401
@@ -332,4 +487,19 @@ def test_audit_failure_rolls_back_the_decision(database):
         with pytest.raises(sqlite3.IntegrityError, match="audit unavailable"):
             db.decide_proposal(conn, proposal_id, ProposalStatus.APPROVED)
         assert db.list_proposals(conn, ProposalStatus.PENDING)[0].id == proposal_id
+        assert decisions(conn) == []
+
+
+def test_supersede_audit_failure_rolls_back_the_whole_group(database):
+    older = queue(database)
+    newest = queue(database, "newest")
+    with closing(db.connect(database)) as conn:
+        conn.executescript("""
+            CREATE TRIGGER fail_supersede_audit BEFORE INSERT ON audit
+            WHEN NEW.actor = 'approver' AND NEW.event = 'proposal_rejected'
+            BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END;
+        """)
+        with pytest.raises(sqlite3.IntegrityError, match="audit unavailable"):
+            db.decide_proposal_group(conn, newest, ProposalStatus.APPROVED)
+        assert [p.id for p in db.list_proposals(conn, ProposalStatus.PENDING)] == [older, newest]
         assert decisions(conn) == []

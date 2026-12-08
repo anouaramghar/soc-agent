@@ -3,7 +3,7 @@
 import json
 import sqlite3
 from collections.abc import Callable, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from shared.schemas import Action, AuditEntry, NormalizedAlert, Proposal, ProposalStatus, Verdict
@@ -198,6 +198,69 @@ def list_reviewable_proposals(conn: sqlite3.Connection) -> list[Proposal]:
     return [Proposal(**row) for row in rows]
 
 
+def _parse_utc_timestamp(value: str) -> datetime:
+    timestamp = datetime.fromisoformat(value)
+    return timestamp.astimezone(UTC) if timestamp.tzinfo else timestamp.replace(tzinfo=UTC)
+
+
+def list_reviewable_proposals_by_alert(
+    conn: sqlite3.Connection, *, target_ip: str | None = None
+) -> list[Proposal]:
+    """List reviewable proposals by newest alert, breaking ties by proposal ID."""
+    target_filter = "" if target_ip is None else "AND p.action = 'block' AND p.target_ip = ?"
+    rows = conn.execute(
+        f"SELECT p.*, alerts.timestamp AS alert_time FROM proposals AS p "
+        f"JOIN alerts ON alerts.id = p.alert_id WHERE {_REVIEWABLE} {target_filter}",
+        () if target_ip is None else (target_ip,),
+    )
+    ordered = sorted(
+        rows, key=lambda row: (_parse_utc_timestamp(row["alert_time"]), row["id"]), reverse=True
+    )
+    return [Proposal(**row) for row in ordered]
+
+
+def active_block_expirations(conn: sqlite3.Connection, now: datetime) -> dict[str, datetime]:
+    """Find unexpired block windows using the approver's decision audit."""
+    rows = conn.execute(
+        "SELECT p.target_ip, p.duration_minutes, a.timestamp FROM proposals AS p "
+        "JOIN audit AS a ON p.id = json_extract(a.details, '$.proposal_id') "
+        "WHERE p.status = 'APPROVED' AND p.action = 'block' "
+        "AND a.actor = 'approver' AND a.event = 'proposal_approved'"
+    )
+    expirations = {}
+    for ip, duration, decided_at in rows:
+        expires_at = _parse_utc_timestamp(decided_at) + timedelta(minutes=duration)
+        if expires_at > expirations.get(ip, now):
+            expirations[ip] = expires_at
+    return expirations
+
+
+def _record_decision(
+    conn: sqlite3.Connection,
+    proposal_id: int,
+    status: ProposalStatus,
+    decided_at: datetime,
+    *,
+    reason: str | None = None,
+) -> Proposal | None:
+    cursor = conn.execute(
+        f"UPDATE proposals AS p SET status = ? WHERE p.id = ? AND {_REVIEWABLE}",
+        (status, proposal_id),
+    )
+    if cursor.rowcount != 1:
+        return None
+    row = conn.execute("SELECT * FROM proposals WHERE id = ?", (proposal_id,)).fetchone()
+    proposal = Proposal(**row)
+    details = {"proposal_id": proposal_id, "alert_id": proposal.alert_id}
+    if reason is not None:
+        details["reason"] = reason
+    conn.execute(
+        "INSERT INTO audit (timestamp, actor, event, details) VALUES (?, ?, ?, ?)",
+        (decided_at.isoformat(), "approver", f"proposal_{status.lower()}", json.dumps(details)),
+    )
+    return proposal
+
+
 def decide_proposal(
     conn: sqlite3.Connection, proposal_id: int, status: ProposalStatus
 ) -> Proposal | None:
@@ -205,24 +268,45 @@ def decide_proposal(
     if status not in (ProposalStatus.APPROVED, ProposalStatus.REJECTED):
         raise ValueError("A decision must approve or reject the proposal.")
     with conn:
-        cursor = conn.execute(
-            f"UPDATE proposals AS p SET status = ? WHERE p.id = ? AND {_REVIEWABLE}",
-            (status, proposal_id),
-        )
-        if cursor.rowcount != 1:
-            return None
-        row = conn.execute("SELECT * FROM proposals WHERE id = ?", (proposal_id,)).fetchone()
-        proposal = Proposal(**row)
-        add_audit(
-            conn,
-            AuditEntry(
-                timestamp=datetime.now(UTC),
-                actor="approver",
-                event=f"proposal_{status.lower()}",
-                details=json.dumps({"proposal_id": proposal_id, "alert_id": proposal.alert_id}),
-            ),
-        )
-    return proposal
+        return _record_decision(conn, proposal_id, status, datetime.now(UTC))
+
+
+def decide_proposal_group(
+    conn: sqlite3.Connection, proposal_id: int, status: ProposalStatus
+) -> tuple[Proposal | None, datetime | None]:
+    """Commit a card's decisions together, or return the active block's expiry."""
+    if status not in (ProposalStatus.APPROVED, ProposalStatus.REJECTED):
+        raise ValueError("A decision must approve or reject the proposal.")
+    with conn:
+        # Lock before reading so another decision or investigation cannot change the group.
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute(
+            f"SELECT p.* FROM proposals AS p WHERE p.id = ? AND {_REVIEWABLE}", (proposal_id,)
+        ).fetchone()
+        if row is None:
+            return None, None
+
+        now = datetime.now(UTC)
+        if row["action"] == Action.NOTIFY:
+            return _record_decision(conn, proposal_id, status, now), None
+
+        target_ip = row["target_ip"]
+        group = list_reviewable_proposals_by_alert(conn, target_ip=target_ip)
+        reason = None
+        if status == ProposalStatus.APPROVED:
+            blocked_until = active_block_expirations(conn, now).get(target_ip)
+            if blocked_until is not None:
+                return None, blocked_until
+            # The form authorizes the block whose duration, agent and alert were shown.
+            if group[0].id != proposal_id:
+                return None, None
+            reason = f"superseded: same target approved in proposal #{proposal_id}"
+
+        decided = _record_decision(conn, proposal_id, status, now)
+        for proposal in group:
+            if proposal.id != proposal_id:
+                _record_decision(conn, proposal.id, ProposalStatus.REJECTED, now, reason=reason)
+        return decided, None
 
 
 def get_proposal_tool_trace(conn: sqlite3.Connection, proposal_id: int) -> list[dict]:

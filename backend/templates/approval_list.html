@@ -1,3 +1,15 @@
+{% macro alert_time(alert) -%}
+  <time datetime="{{ alert.timestamp.isoformat() }}">{{ alert.timestamp.isoformat(sep=' ', timespec='seconds') }}</time>
+{%- endmacro %}
+{% macro verdict_summary(verdict) -%}
+  <strong>{{ verdict.label.value|replace('_', ' ')|capitalize }}</strong> · {{ '%.0f'|format(verdict.confidence * 100) }}% confidence
+{%- endmacro %}
+{% macro mismatch_warning(proposal, alert) -%}
+  {% if proposal.action.value == 'block' and proposal.target_ip != alert.srcip %}
+  <p class="warning"><strong>Possible prompt injection.</strong> The proposed target {{ proposal.target_ip }} differs from the alert source IP ({{ alert.srcip or 'unavailable' }}).</p>
+  {% endif %}
+{%- endmacro %}
+
 <p id="approval-status" role="status">{{ cards|length }} pending · {{ queued }} queued · {{ investigating }} being investigated</p>
 <div id="approval-list" data-refresh-url="{{ url_for('approval_list').path }}">
   {% for card in cards %}
@@ -11,12 +23,12 @@
       <div><dt>Level</dt><dd>{{ alert.rule_level }}</dd></div>
       <div><dt>Source IP</dt><dd>{{ alert.srcip or 'Unavailable' }}</dd></div>
       <div><dt>Agent</dt><dd>{{ alert.agent_name }}{% if alert.agent_id %} ({{ alert.agent_id }}){% endif %}</dd></div>
-      <div><dt>Alert time</dt><dd><time datetime="{{ alert.timestamp.isoformat() }}">{{ alert.timestamp.isoformat(sep=' ', timespec='seconds') }}</time></dd></div>
+      <div><dt>Alert time</dt><dd>{{ alert_time(alert) }}</dd></div>
     </dl>
 
     <section>
       <h3>Verdict</h3>
-      <p><strong>{{ verdict.label.value|replace('_', ' ')|capitalize }}</strong> · {{ '%.0f'|format(verdict.confidence * 100) }}% confidence</p>
+      <p>{{ verdict_summary(verdict) }}</p>
       <p>{{ verdict.reason }}</p>
       {% if verdict.mitre_techniques %}
       <p>MITRE ATT&amp;CK ·
@@ -37,8 +49,25 @@
         {% endif %}
       </dl>
     </section>
-    {% if proposal.action.value == 'block' and proposal.target_ip != alert.srcip %}
-    <p class="warning"><strong>Possible prompt injection.</strong> The proposed target {{ proposal.target_ip }} differs from the alert source IP ({{ alert.srcip or 'unavailable' }}).</p>
+    {{ mismatch_warning(proposal, alert) }}
+    {% if card.blocked_until %}
+    <p class="warning">Target IP already blocked until <time datetime="{{ card.blocked_until.isoformat() }}">{{ card.blocked_until.strftime('%H:%M') }} UTC</time>.</p>
+    {% endif %}
+
+    {% if card.related %}
+    <section>
+      <h3>Other alerts for this target</h3>
+      <ul class="related-alerts">
+        {% for related in card.related %}
+        <li>
+          <strong>{{ related.alert.description }}</strong>
+          <div>Rule {{ related.alert.rule_id }} · Level {{ related.alert.rule_level }} · {{ alert_time(related.alert) }}</div>
+          <div>{{ verdict_summary(related.verdict) }}</div>
+          {{ mismatch_warning(related.proposal, related.alert) }}
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
     {% endif %}
 
     <details>
@@ -60,7 +89,7 @@ Result: {{ step.result|tojson(indent=2) }}</pre>
     </details>
 
     <div class="actions">
-      {% for decision in ('approve', 'reject') %}
+      {% for decision in ('approve', 'reject') if decision == 'reject' or not card.blocked_until %}
       <form method="post" aria-labelledby="{{ decision }}-{{ proposal.id }} proposal-{{ proposal.id }}"
             action="{{ url_for('approval_decision', proposal_id=proposal.id, decision=decision).path }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token(proposal.id, decision) }}">
