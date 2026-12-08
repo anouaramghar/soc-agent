@@ -1,5 +1,5 @@
 .RECIPEPREFIX = >
-.PHONY: install test lint fmt lab-up lab-down lab-check
+.PHONY: install test lint fmt check-keys mitre lab-up lab-down lab-check
 
 install:   ## install all dependencies
 > uv sync
@@ -14,6 +14,12 @@ lint:      ## check code style
 fmt:       ## auto-fix code style
 > uv run ruff check --fix .
 > uv run ruff format .
+
+check-keys: ## check the API keys in .env (never prints them)
+> uv run python scripts/check_keys.py
+
+mitre:     ## rebuild data/mitre_subset.json from the pinned ATT&CK release
+> uv run python scripts/build_mitre_subset.py
 
 lab-up:    ## start the Docker lab (builds the images the first time)
 > docker compose -f lab/docker-compose.yml up -d --build
