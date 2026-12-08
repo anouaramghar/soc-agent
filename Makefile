@@ -39,5 +39,5 @@ lab-check: ## check lab resources, connectivity, Wazuh port isolation and alert 
 block-test: ## verify the Wazuh API blocks the lab attacker and unblocks it after 60s
 > uv run $(LAB_ENV) --no-project -- scripts/manual_block_test.sh
 
-executor-test: ## verify the executor blocks and explicitly unblocks the lab attacker
+executor-test: ## verify the executor blocks the lab attacker for 1 minute using Wazuh's timer
 > uv run $(LAB_ENV) python -m scripts.executor_live_test

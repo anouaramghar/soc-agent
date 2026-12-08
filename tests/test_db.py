@@ -78,18 +78,40 @@ def test_alert_verdict_proposal_round_trip(conn):
             alert_id=alert.id,
             action=Action.BLOCK,
             target_ip=alert.srcip,
-            duration_minutes=30,
+            duration_minutes=5,
             created_at=NOW,
             expires_at=NOW + timedelta(minutes=30),
         ),
     )
     [pending] = db.list_proposals(conn, ProposalStatus.PENDING)
     assert pending.id == proposal_id
-    assert pending.expires_at == NOW + timedelta(minutes=30)
+    assert pending.expires_at is None
 
     db.set_proposal_status(conn, proposal_id, ProposalStatus.APPROVED)
     assert db.list_proposals(conn, ProposalStatus.PENDING) == []
     assert db.list_proposals(conn, ProposalStatus.APPROVED)[0].id == proposal_id
+
+
+def test_legacy_proposal_fields_remain_readable(conn):
+    alert = make_alert()
+    db.save_alert(conn, alert)
+    expires_at = NOW + timedelta(minutes=30)
+    conn.execute(
+        "INSERT INTO proposals (alert_id, action, target_ip, duration_minutes, status,"
+        " created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (
+            alert.id,
+            Action.BLOCK,
+            str(alert.srcip),
+            30,
+            ProposalStatus.APPROVED,
+            NOW.isoformat(),
+            expires_at.isoformat(),
+        ),
+    )
+    [proposal] = db.list_proposals(conn)
+    assert proposal.duration_minutes == 30
+    assert proposal.expires_at == expires_at
 
 
 def test_proposal_needs_a_known_alert(conn):

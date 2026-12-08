@@ -9,6 +9,9 @@ if TYPE_CHECKING:
     from mcp_servers.soc_investigate import IPReputation
 
 
+BLOCK_DURATIONS_MINUTES = frozenset({1, 5})
+
+
 class InvestigationTools(Protocol):
     def lookup_ip(self, ip: str) -> "IPReputation":
         """Return the local reputation record for an IPv4 or IPv6 address."""
@@ -30,8 +33,8 @@ class ProposalTools(Protocol):
     def propose_block_ip(self, alert_id: str, ip: str, duration_minutes: int) -> Proposal:
         """Save and return a PENDING block proposal with its database ID.
 
-        The alert must exist, the IP must be IPv4, and the duration must be a positive
-        integer. The proposal leaves expires_at unset for the executor.
+        The alert must exist, the IP must be IPv4, and the integer duration must be
+        in BLOCK_DURATIONS_MINUTES.
         """
         ...
 
@@ -50,16 +53,8 @@ class BlockExecutor(Protocol):
 
         Resolve the managed agent ID from the linked alert and check the allow-list before
         dispatch. Use a JWT-authenticated Wazuh PUT /active-response scoped to that one agent.
-        Use a configured Wazuh timeout matching the approved duration when available.
-        Otherwise persist a UTC expires_at deadline for executor-driven cleanup.
+        Use the configured Wazuh timer for a duration in BLOCK_DURATIONS_MINUTES.
+        Wazuh removes the block when its timer expires.
         Raise on refusal or dispatch failure and audit the outcome.
-        """
-        ...
-
-    def execute_unblock(self, proposal_id: int) -> Proposal:
-        """Remove the block for this approved proposal and return the updated row.
-
-        Clear expires_at once the block has been removed or confirmed absent. Leave the
-        deadline available for retry on failure, raise the error, and audit the outcome.
         """
         ...

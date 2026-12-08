@@ -2,6 +2,14 @@
 
 Run `make lab-up`, `make lab-check`, then `make block-test` from the repository root. The test needs Docker access, `uv` and `jq`. It verifies that the Wazuh 4.14.11 API blocks `172.30.0.66` on `target`, that `user` can still reach nginx, and that Wazuh removes the DROP rules after 60 seconds. It reads `WAZUH_API_USER` and `WAZUH_API_PASSWORD` from the repository’s `.env`.
 
+The manager registers two API-only timers for the single `firewall-drop`
+executable. Wazuh removes the rules when the selected timer expires.
+
+| Duration | API command | Timeout |
+|---|---|---|
+| 1 minute | `firewall-drop60` | 60 s |
+| 5 minutes | `firewall-drop300` | 300 s |
+
 ## Send the request by hand
 
 Run these commands in Bash on the lab host. Enter the lab API credentials when prompted. Keep the API on `127.0.0.1:55000`. `-k` accepts the lab's self-signed certificate.
@@ -69,8 +77,8 @@ In a separate `make block-test` run, both rules appeared on the first poll and w
 
 ## T10 executor notes
 
-- The timeout is set by `<timeout>60</timeout>` in the manager configuration. Wazuh publishes `firewall-drop60 - firewall-drop - 60` in `/var/ossec/etc/shared/ar.conf`. Send `firewall-drop60` as the API `command`. The `!firewall-drop` form invokes the executable directly with no automatic unblock. The API request has no per-request timeout field. A bare `firewall-drop` resolves only when the manager has exactly one configured entry for that name. [Wazuh API reference](https://documentation.wazuh.com/current/user-manual/api/reference.html#operation/api.controllers.active_response_controller.run_command)
-- The lab registration has no rule ID, group, or level, so it leaves alert-driven blocking off. The `agents_list` query parameter selects the destination for an API request. Rediscover the ID when an agent re-enrolls and keep the executor's explicit allow-list check before dispatch. [Wazuh 4.14.11 rule binding](https://github.com/wazuh/wazuh/blob/v4.14.11/src/analysisd/rules.c#L2143-L2263)
-- If `firewall-drop60` is missing after updating an existing lab, run `docker compose -f lab/docker-compose.yml restart wazuh-manager` to reload `ossec.conf`, then run `make lab-check` again. Check `/var/ossec/etc/shared/ar.conf` inside both `wazuh-manager` and `target` for the generated entry. The agent's `/var/ossec/logs/active-responses.log` records execution.
+- Send the full timed command name in the API request. Wazuh reads each timeout from `ossec.conf` and publishes `firewall-drop60 - firewall-drop - 60` and `firewall-drop300 - firewall-drop - 300` in `/var/ossec/etc/shared/ar.conf`. [Wazuh API reference](https://documentation.wazuh.com/current/user-manual/api/reference.html#operation/api.controllers.active_response_controller.run_command)
+- Both registrations omit rule IDs, groups, and levels. The `agents_list` query parameter selects the agent for an API request. The executor checks the protected IP list and active enrollment before dispatch. [Wazuh 4.14.11 rule binding](https://github.com/wazuh/wazuh/blob/v4.14.11/src/analysisd/rules.c#L2143-L2263)
+- Rebuild and recreate the manager after changing its image configuration with `docker compose --env-file .env -f lab/docker-compose.yml up -d --build --no-deps wazuh-manager`. Run `make lab-check` and check for both entries in `/var/ossec/etc/shared/ar.conf` on `target`. The agent records execution in `/var/ossec/logs/active-responses.log`.
 - Run probes from `attacker` and `user`. A request to the host's forwarded port takes a different network path. The `target` agent requires `NET_ADMIN` and runs in the same container as nginx, so its `iptables` rules protect the application.
-- Wait for a previous block to expire before rerunning. A repeated request for the same key can refresh the timeout. The test checks expiry by polling iptables, without deleting any rules. [Wazuh 4.14.11 agent timeout handling](https://github.com/wazuh/wazuh/blob/v4.14.11/src/os_execd/execd.c#L409-L488)
+- Wait for a previous block to expire before rerunning. A repeated request for the same key can reset the running timer to the newly requested duration. The test polls iptables for expiry. [Wazuh 4.14.11 agent timeout handling](https://github.com/wazuh/wazuh/blob/v4.14.11/src/os_execd/execd.c#L409-L488)

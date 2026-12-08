@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS proposals (
     duration_minutes INTEGER,
     status           TEXT NOT NULL DEFAULT 'PENDING',
     created_at       TEXT NOT NULL,
-    expires_at       TEXT  -- unblock fallback when Wazuh's timeout is not used
+    expires_at       TEXT  -- legacy deadline, retained for reads
 );
 
 CREATE TABLE IF NOT EXISTS audit (
@@ -129,7 +129,7 @@ def save_proposal(conn: sqlite3.Connection, proposal: Proposal) -> int:
     """Store a proposal and return its new id."""
     cur = conn.execute(
         "INSERT INTO proposals (alert_id, action, target_ip, duration_minutes, status,"
-        " created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        " created_at) VALUES (?, ?, ?, ?, ?, ?)",
         (
             proposal.alert_id,
             proposal.action,
@@ -137,7 +137,6 @@ def save_proposal(conn: sqlite3.Connection, proposal: Proposal) -> int:
             proposal.duration_minutes,
             proposal.status,
             proposal.created_at.isoformat(),
-            _str(proposal.expires_at and proposal.expires_at.isoformat()),
         ),
     )
     conn.commit()
@@ -224,7 +223,7 @@ def finalize_investigation(
             keep = proposal.id == selected_id
             cursor = conn.execute(
                 "INSERT INTO proposals (alert_id, action, target_ip, duration_minutes, status,"
-                " created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                " created_at) VALUES (?, ?, ?, ?, ?, ?)",
                 (
                     proposal.alert_id,
                     proposal.action,
@@ -232,12 +231,11 @@ def finalize_investigation(
                     proposal.duration_minutes,
                     ProposalStatus.PENDING if keep else ProposalStatus.REJECTED,
                     proposal.created_at.isoformat(),
-                    _str(proposal.expires_at and proposal.expires_at.isoformat()),
                 ),
             )
             proposal_id = cursor.lastrowid
             ids[proposal.id] = proposal_id
-            created = proposal.model_copy(update={"id": proposal_id})
+            created = proposal.model_copy(update={"id": proposal_id, "expires_at": None})
             audit_rows.append(
                 (
                     created.created_at.isoformat(),

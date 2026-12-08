@@ -12,20 +12,12 @@ class ExecutorError(RuntimeError):
     """An executor failure with a message suitable for the audit log."""
 
 
-class DispatchRejected(ExecutorError):
-    """Wazuh confirmed that it did not send the active response."""
-
-
 class WazuhClient:
     def __init__(self, http: httpx.Client, user: str, password: str):
         self._http = http
         self._auth = (user, password)
         self._token: str | None = None
         self._token_lock = Lock()
-
-    @property
-    def is_local(self) -> bool:
-        return self._http.base_url.host in {"localhost", "127.0.0.1", "::1"}
 
     def _jwt(self, rejected: str | None = None) -> str:
         with self._token_lock:
@@ -36,14 +28,14 @@ class WazuhClient:
                         "/security/user/authenticate", params={"raw": "true"}, auth=self._auth
                     )
                 except httpx.RequestError:
-                    raise DispatchRejected("Could not reach Wazuh for authentication") from None
+                    raise ExecutorError("Could not reach Wazuh for authentication") from None
                 if not response.is_success:
-                    raise DispatchRejected(
+                    raise ExecutorError(
                         f"Wazuh authentication returned HTTP {response.status_code}"
                     )
                 token = response.text.strip()
                 if not re.fullmatch(r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+", token):
-                    raise DispatchRejected("Wazuh authentication did not return a JWT")
+                    raise ExecutorError("Wazuh authentication did not return a JWT")
                 self._token = token
             return self._token
 
@@ -62,8 +54,7 @@ class WazuhClient:
             raise ExecutorError(f"Wazuh {method} {path} could not be completed") from None
 
         if not response.is_success:
-            error = DispatchRejected if response.is_client_error else ExecutorError
-            raise error(f"Wazuh {method} {path} returned HTTP {response.status_code}")
+            raise ExecutorError(f"Wazuh {method} {path} returned HTTP {response.status_code}")
         try:
             body = response.json()
             data = body["data"]
@@ -104,7 +95,7 @@ class WazuhClient:
         ):
             return
         if data["affected_items"] == [] and data.get("total_failed_items", 0) > 0:
-            raise DispatchRejected(f"Wazuh rejected active response for agent {agent_id}")
+            raise ExecutorError(f"Wazuh rejected active response for agent {agent_id}")
         raise ExecutorError(f"Wazuh did not confirm active response for agent {agent_id}")
 
 

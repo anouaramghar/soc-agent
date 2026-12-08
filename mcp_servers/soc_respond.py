@@ -14,10 +14,11 @@ from mcp.server import MCPServer
 from pydantic import StrictInt
 
 from shared import db
+from shared.interfaces import BLOCK_DURATIONS_MINUTES
 from shared.schemas import Action, AuditEntry, Proposal
 
 ROOT = Path(__file__).resolve().parent.parent
-MAX_BLOCK_MINUTES = 24 * 60
+_BLOCK_DURATION_CHOICES = " or ".join(map(str, sorted(BLOCK_DURATIONS_MINUTES)))
 PROTECTED_LAB_IPS = {
     IPv4Address("172.30.0.1"),  # Docker gateway, lab/docker-compose.yml
     IPv4Address("172.30.0.10"),  # Wazuh manager, lab/wazuh/ossec.conf
@@ -64,7 +65,7 @@ def _queue_proposal(proposal: Proposal) -> Proposal:
 
 
 def propose_block_ip(alert_id: str, ip: str, duration_minutes: int) -> Proposal:
-    """Queue a PENDING proposal to block an IPv4 address for up to 24 hours."""
+    """Queue a PENDING proposal to block an IPv4 address with a Wazuh timer."""
     if not isinstance(ip, str):
         raise ValueError("ip must be an IPv4 address string")
     try:
@@ -73,8 +74,8 @@ def propose_block_ip(alert_id: str, ip: str, duration_minutes: int) -> Proposal:
         raise ValueError("ip must be an IPv4 address") from exc
     if address.is_loopback or address in PROTECTED_LAB_IPS:
         raise ValueError(f"Cannot propose a block for protected address {address}")
-    if type(duration_minutes) is not int or not 1 <= duration_minutes <= MAX_BLOCK_MINUTES:
-        raise ValueError(f"duration_minutes must be an integer from 1 to {MAX_BLOCK_MINUTES}")
+    if type(duration_minutes) is not int or duration_minutes not in BLOCK_DURATIONS_MINUTES:
+        raise ValueError(f"duration_minutes must be an integer: {_BLOCK_DURATION_CHOICES}")
 
     return _queue_proposal(
         Proposal(
@@ -99,7 +100,11 @@ def _mcp_propose_block_ip(alert_id: str, ip: str, duration_minutes: StrictInt) -
 
 
 mcp = MCPServer("soc-respond")
-mcp.add_tool(_mcp_propose_block_ip, name="propose_block_ip", description=propose_block_ip.__doc__)
+mcp.add_tool(
+    _mcp_propose_block_ip,
+    name="propose_block_ip",
+    description=f"{propose_block_ip.__doc__} Allowed durations: {_BLOCK_DURATION_CHOICES} minutes.",
+)
 mcp.add_tool(propose_notify)
 
 if __name__ == "__main__":

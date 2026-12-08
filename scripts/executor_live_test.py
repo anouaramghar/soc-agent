@@ -1,28 +1,39 @@
-"""Verify live block and explicit unblock against the running Docker lab."""
+"""Verify that Wazuh installs and expires a block dispatched by the executor."""
 
+import json
 import os
-import shutil
 import subprocess
 import sys
 from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
-from tempfile import mkdtemp
+from tempfile import TemporaryDirectory
+from time import monotonic, sleep
 
-from executor import ExecutorError, execute_block, execute_unblock
-from executor.firewall import LabFirewall
+from executor import ExecutorError, execute_block
 from shared import db
 from shared.schemas import Action, NormalizedAlert, Proposal, ProposalStatus
 
 ATTACKER_IP = "172.30.0.66"
 
 
-def probe() -> tuple[int, str]:
+def drop_rules() -> list[str]:
+    rules = subprocess.check_output(
+        ["docker", "exec", "target", "iptables", "-w", "5", "-S"], text=True, timeout=10
+    )
+    return [
+        rule
+        for rule in rules.splitlines()
+        if f"-s {ATTACKER_IP}/32 " in rule and rule.endswith("-j DROP")
+    ]
+
+
+def expect_probe(container: str, exit_code: int, status_code: str, phase: str) -> None:
     result = subprocess.run(
         [
             "docker",
             "exec",
-            "attacker",
+            container,
             "curl",
             "-q",
             "--noproxy",
@@ -41,19 +52,13 @@ def probe() -> tuple[int, str]:
         timeout=10,
         check=False,
     )
-    return result.returncode, result.stdout.strip()
+    actual = (result.returncode, result.stdout.strip())
+    if actual != (exit_code, status_code):
+        raise ExecutorError(f"{container} curl {phase} returned exit {actual[0]}, HTTP {actual[1]}")
+    print(f"PASS  {container} curl {phase} returned exit {actual[0]}, HTTP {actual[1]}")
 
 
-def expect_probe(exit_code: int, status_code: str, phase: str) -> None:
-    actual_exit, actual_status = probe()
-    if (actual_exit, actual_status) != (exit_code, status_code):
-        raise ExecutorError(
-            f"Attacker probe {phase} returned exit {actual_exit}, HTTP {actual_status}"
-        )
-    print(f"PASS  Attacker curl {phase} returned exit {actual_exit}, HTTP {actual_status}")
-
-
-def seed(conn, agent_id: str) -> int:
+def seed(conn, agent_id: str, duration_minutes: int) -> int:
     now = datetime.now(UTC)
     alert = NormalizedAlert(
         id="executor-live-test",
@@ -73,58 +78,79 @@ def seed(conn, agent_id: str) -> int:
             action=Action.BLOCK,
             status=ProposalStatus.APPROVED,
             target_ip=ATTACKER_IP,
-            duration_minutes=2,
+            duration_minutes=duration_minutes,
             created_at=now,
         ),
     )
 
 
-def main() -> None:
-    firewall = LabFirewall()
-    if firewall.drop_rules(ATTACKER_IP):
+def main(duration_minutes: int = 1) -> None:
+    if drop_rules():
         raise ExecutorError(f"A DROP rule for {ATTACKER_IP} already exists on target")
-    expect_probe(0, "200", "before block")
+    expect_probe("attacker", 0, "200", "before block")
+    expect_probe("user", 0, "200", "before block")
 
-    database = Path(mkdtemp(prefix="soc-executor-")) / "soc.db"
-    os.environ["SOC_DB_PATH"] = str(database)
-    keep_database = False
-    try:
+    agent_id = subprocess.check_output(
+        [
+            "docker",
+            "exec",
+            "target",
+            "awk",
+            '$2 == "target" && NF == 4 { print $1 }',
+            "/var/ossec/etc/client.keys",
+        ],
+        text=True,
+        timeout=10,
+    ).strip()
+    if not agent_id.isdecimal() or not int(agent_id):
+        raise ExecutorError("Could not identify the Wazuh agent enrolled as target")
+
+    timeout = duration_minutes * 60
+    command = f"firewall-drop{timeout}"
+    with TemporaryDirectory(prefix="soc-executor-") as directory:
+        database = Path(directory) / "soc.db"
+        os.environ["SOC_DB_PATH"] = str(database)
         with closing(db.connect(database)) as conn:
-            proposal_id = seed(conn, firewall.agent_id)
+            proposal_id = seed(conn, agent_id, duration_minutes)
             print(
-                f"PASS  Seeded an approved proposal for {ATTACKER_IP} on agent {firewall.agent_id}"
+                f"PASS  Seeded an approved {duration_minutes}-minute proposal on agent {agent_id}"
             )
-            try:
-                blocked = execute_block(proposal_id)
-                if blocked.expires_at is None:
-                    raise ExecutorError(
-                        "The two-minute proposal did not receive a cleanup deadline"
-                    )
-                print("PASS  execute_block dispatched with a UTC cleanup deadline")
-                rules = firewall.drop_rules(ATTACKER_IP)
-                if {rule.split()[1] for rule in rules} != {"INPUT", "FORWARD"}:
-                    raise ExecutorError("Expected DROP rules in both target chains")
-                print("PASS  Target iptables contains both DROP rules")
-                print(*rules, sep="\n")
-                expect_probe(28, "000", "during block")
-            finally:
-                # The durable deadline also identifies dispatches with an uncertain outcome.
-                keep_database = True
-                if db.list_proposals(conn)[0].expires_at is not None:
-                    execute_unblock(proposal_id)
-                keep_database = False
-
-            if db.list_proposals(conn)[0].expires_at is not None or firewall.drop_rules(
-                ATTACKER_IP
+            started = monotonic()
+            blocked = execute_block(proposal_id)
+            events = db.list_audit(conn)
+            if (
+                blocked.expires_at is not None
+                or [event.event for event in events] != ["block_attempt", "block_succeeded"]
+                or json.loads(events[-1].details).get("command") != command
             ):
-                raise ExecutorError("execute_unblock left a DROP rule or its cleanup deadline")
-            print("PASS  execute_unblock removed both DROP rules and cleared the deadline")
-            expect_probe(0, "200", "after unblock")
-    finally:
-        if keep_database:
-            print(f"Kept {database} with the cleanup deadline for retry", file=sys.stderr)
-        else:
-            shutil.rmtree(database.parent)
+                raise ExecutorError("Expected a timed dispatch audit and an empty expires_at")
+            print(f"PASS  Executor dispatched {command} and recorded block_succeeded")
+
+            rules = drop_rules()
+            while {rule.split()[1] for rule in rules} != {"INPUT", "FORWARD"}:
+                if monotonic() - started >= 15:
+                    raise ExecutorError("Timed out waiting for DROP rules in INPUT and FORWARD")
+                sleep(1)
+                rules = drop_rules()
+            installed = monotonic()
+            print(f"PASS  Target iptables showed both DROP rules after {installed - started:.1f}s")
+            print(*rules, sep="\n")
+            expect_probe("attacker", 28, "000", "during block")
+            expect_probe("user", 0, "200", "during block")
+
+            print(f"Waiting for Wazuh to remove the DROP rules (configured timeout {timeout}s)")
+            while drop_rules():
+                if monotonic() - installed >= timeout + 15:
+                    raise ExecutorError("Timed out waiting for Wazuh to remove the DROP rules")
+                sleep(1)
+            elapsed = monotonic() - installed
+            # The first poll can observe installation up to one second after it happened.
+            if elapsed < timeout - 2:
+                raise ExecutorError(
+                    f"DROP rules disappeared before the timer expired ({elapsed:.1f}s)"
+                )
+            print(f"PASS  Wazuh removed both DROP rules after {elapsed:.1f}s")
+            expect_probe("attacker", 0, "200", "after expiry")
     print("All live executor checks passed")
 
 
