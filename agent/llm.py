@@ -1,10 +1,16 @@
-"""Hosted completion client using the transport and key loader from T06."""
+"""Hosted completion client using the transport and key loader from T06.
+
+After each complete(), the client tells what the call cost (T16): last_usage
+is the provider's token usage, last_cache_hit says the reply came from the
+completion cache, last_latency_s is the wall time of the call.
+"""
 
 import asyncio
 import json
 from hashlib import sha256
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from time import perf_counter
 
 from scripts import check_keys
 from scripts.test_llm_tools import (
@@ -13,7 +19,8 @@ from scripts.test_llm_tools import (
     OPENROUTER_MODELS,
     OPENROUTER_URL,
     ProbeError,
-    chat,
+    api_request,
+    assistant_message,
 )
 
 PROVIDERS = {
@@ -21,6 +28,23 @@ PROVIDERS = {
     "nim": (NIM_URL, "NVIDIA_NIM_API_KEY", NIM_PREFERRED[1]),
 }
 DEFAULT_CACHE = Path(__file__).resolve().parents[1] / "cache" / "agent"
+
+
+def chat(url: str, key: str, body: dict) -> dict:
+    """One chat completion: {"message": checked assistant message, "usage": dict or None}."""
+    response = api_request(f"{url}/chat/completions", key, body)
+    usage = response.get("usage")
+    return {
+        "message": assistant_message(response),
+        "usage": usage if isinstance(usage, dict) else None,
+    }
+
+
+def _split(reply: dict) -> tuple[dict, dict | None]:
+    """Message and usage from chat() or a cache file; a bare message has no usage."""
+    if reply.get("role") == "assistant":  # cache files written before T16, test doubles
+        return reply, None
+    return reply.get("message"), reply.get("usage")
 
 
 class HostedLLM:
@@ -31,6 +55,9 @@ class HostedLLM:
         self.key = key
         self.model = model
         self.cache_dir = cache_dir
+        self.last_usage: dict | None = None
+        self.last_cache_hit = False
+        self.last_latency_s = 0.0
 
     async def complete(self, messages: list[dict], tools: list[dict]) -> dict:
         body = {
@@ -42,11 +69,14 @@ class HostedLLM:
         }
         if tools:
             body.update(tools=tools, tool_choice="auto")
-        return await asyncio.to_thread(self._request, body)
+        start = perf_counter()
+        message, self.last_usage, self.last_cache_hit = await asyncio.to_thread(self._request, body)
+        self.last_latency_s = perf_counter() - start
+        return message
 
-    def _request(self, body: dict) -> dict:
+    def _request(self, body: dict) -> tuple[dict, dict | None, bool]:
         if self.cache_dir is None:
-            return chat(self.url, self.key, body)
+            return *_split(chat(self.url, self.key, body)), False
 
         request = json.dumps([self.url, body], sort_keys=True)
         path = self.cache_dir / f"{sha256(request.encode()).hexdigest()}.json"
@@ -54,18 +84,20 @@ class HostedLLM:
             cached = json.loads(path.read_text(encoding="utf-8"))
         except (FileNotFoundError, ValueError):
             cached = None
-        if isinstance(cached, dict) and cached.get("role") == "assistant":
-            return cached
+        if isinstance(cached, dict):
+            message, usage = _split(cached)
+            if isinstance(message, dict) and message.get("role") == "assistant":
+                return message, usage, True
 
-        response = chat(self.url, self.key, body)
+        message, usage = _split(chat(self.url, self.key, body))
         self.cache_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         with NamedTemporaryFile(
             mode="w", encoding="utf-8", dir=self.cache_dir, delete_on_close=False
         ) as temporary:
-            json.dump(response, temporary)
+            json.dump({"message": message, "usage": usage}, temporary)
             temporary.close()
             Path(temporary.name).replace(path)
-        return response
+        return message, usage, False
 
 
 def load_key(provider: str, env_file: Path | None) -> str:

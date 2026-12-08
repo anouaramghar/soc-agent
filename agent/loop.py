@@ -122,6 +122,17 @@ async def _tool_step(
     return step
 
 
+# Fields that change on every run: kept in the trace and the database, not shown to
+# the model, so the same investigation sends the same messages and hits the cache (T16).
+VOLATILE_PROPOSAL_FIELDS = ("id", "created_at", "expires_at")
+
+
+def _model_view(step: ToolStep) -> object:
+    if step.name in {"propose_block_ip", "propose_notify"} and isinstance(step.result, dict):
+        return {k: v for k, v in step.result.items() if k not in VOLATILE_PROPOSAL_FIELDS}
+    return step.result
+
+
 def _successful_proposal(step: ToolStep, alert: NormalizedAlert) -> Proposal | None:
     action = {"propose_block_ip": Action.BLOCK, "propose_notify": Action.NOTIFY}.get(step.name)
     if action is None or step.is_error:
@@ -224,7 +235,7 @@ async def _run(
                 )
             if trace is not None:
                 trace.append(step)
-            result = {"is_error": step.is_error, "result": step.result}
+            result = {"is_error": step.is_error, "result": _model_view(step)}
             messages.append(
                 {"role": "tool", "tool_call_id": call_id, "content": json.dumps(result)}
             )
