@@ -23,17 +23,43 @@ if ! grep -qE "^[[:space:]]*<agent_name>${WAZUH_AGENT_NAME}</agent_name>" "$OSSE
   exit 1
 fi
 
+# Read sshd's log, written by rsyslog (started below). The agent installer only
+# declared the logs that existed at build time, so auth.log is added here (T04).
+# Wazuh accepts several <ossec_config> blocks in one file: append our own.
+if ! grep -q '<location>/var/log/auth.log</location>' "$OSSEC_CONF"; then
+  cat >> "$OSSEC_CONF" <<'EOF'
+
+<ossec_config>
+  <localfile>
+    <log_format>syslog</log_format>
+    <location>/var/log/auth.log</location>
+  </localfile>
+</ossec_config>
+EOF
+fi
+
 stop_all() {
   echo "[entrypoint] stopping services"
   /var/ossec/bin/wazuh-control stop || true
   nginx -s quit || true
   pkill -x sshd || true
+  pkill -x rsyslogd || true
   exit 0
 }
 trap stop_all TERM INT
 
 echo "[entrypoint] starting nginx"
 nginx
+
+# sshd logs through syslog, and a container runs no syslog daemon: start
+# rsyslog first so SSH logins land in /var/log/auth.log, which the agent reads (T04).
+# imklog reads the kernel log, which a container may not: comment it out.
+sed -i 's/^module(load="imklog"/#&/' /etc/rsyslog.conf
+# rsyslog drops root to write its files: create auth.log for it, owned like on Ubuntu.
+[ -f /var/log/auth.log ] || install -o syslog -g adm -m 640 /dev/null /var/log/auth.log
+rm -f /run/rsyslogd.pid   # left over if the container restarted
+echo "[entrypoint] starting rsyslog"
+rsyslogd
 
 echo "[entrypoint] starting sshd"
 ssh-keygen -A >/dev/null
