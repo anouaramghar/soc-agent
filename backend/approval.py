@@ -104,30 +104,35 @@ def create_approval_router(path: Path, timeout: float) -> APIRouter:
     def form_token(nonce: str, proposal_id: int, decision: str) -> str:
         return hmac.digest(secret, f"{proposal_id}:{decision}:{nonce}".encode(), "sha256").hex()
 
-    async def render(request: Request, status: int = 200, message: str = "") -> HTMLResponse:
+    async def render(
+        request: Request, status: int = 200, message: str = "", *, fragment: bool = False
+    ) -> HTMLResponse:
         cards = await asyncio.to_thread(_load_cards, path, timeout)
         links = await asyncio.to_thread(_mitre_links)
         cookie = request.cookies.get(CSRF_COOKIE)
         nonce = cookie or secrets.token_urlsafe(32)
-        style_nonce = secrets.token_urlsafe(24)
+        page_nonce = secrets.token_urlsafe(24)
         response = TEMPLATES.TemplateResponse(
             request,
-            "approval.html",
+            "approval_list.html" if fragment else "approval.html",
             {
                 "cards": cards,
+                "queued": request.app.state.queue.qsize(),
+                "investigating": request.app.state.investigating,
                 "message": message,
                 "failed": status >= 400,
                 "mitre_links": links,
                 "csrf_token": lambda proposal_id, decision: form_token(
                     nonce, proposal_id, decision
                 ),
-                "style_nonce": style_nonce,
+                "page_nonce": page_nonce,
             },
             status_code=status,
             headers={
                 "Cache-Control": "no-store",
                 "Content-Security-Policy": (
-                    f"default-src 'none'; style-src 'nonce-{style_nonce}'; "
+                    f"default-src 'none'; style-src 'nonce-{page_nonce}'; "
+                    f"script-src 'nonce-{page_nonce}'; connect-src 'self'; "
                     "frame-ancestors 'none'; form-action 'self'; base-uri 'none'"
                 ),
                 "Referrer-Policy": "no-referrer",
@@ -153,6 +158,15 @@ def create_approval_router(path: Path, timeout: float) -> APIRouter:
     )
     async def approval_queue(request: Request):
         return await render(request)
+
+    @router.get(
+        "/list",
+        name="approval_list",
+        dependencies=[Depends(require_approver)],
+        response_class=HTMLResponse,
+    )
+    async def approval_list(request: Request):
+        return await render(request, fragment=True)
 
     @router.post(
         "/{proposal_id}/{decision}",

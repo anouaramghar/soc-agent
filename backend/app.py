@@ -14,8 +14,8 @@ POST /webhook/wazuh, sent by lab/wazuh/integrations/custom-soc-webhook:
 The database is opened and checked once at startup: a missing or read-only
 volume stops the API instead of failing every alert behind a healthy /health.
 
-The queue (app.state.queue) holds NormalizedAlert objects; the background
-worker that feeds them to the agent one at a time is T18.
+The lifespan worker takes NormalizedAlert objects from app.state.queue and
+investigates them one at a time.
 
 Run it (SOC_WEBHOOK_TOKEN and SOC_DB_PATH from the environment):
     uv run uvicorn backend.app:app_from_env --factory --host 0.0.0.0 --port 8000
@@ -27,7 +27,8 @@ import json
 import logging
 import os
 import sqlite3
-from contextlib import closing
+from contextlib import asynccontextmanager, closing, suppress
+from functools import partial
 from pathlib import Path
 
 from fastapi import FastAPI, Header, HTTPException, Request
@@ -35,6 +36,7 @@ from pydantic import ValidationError
 
 from backend.approval import create_approval_router
 from backend.dedup import Deduplicator
+from backend.worker import INVESTIGATION_TIMEOUT, Investigation, investigate_off_loop, work
 from shared import db
 from shared.schemas import NormalizedAlert
 
@@ -77,6 +79,9 @@ def create_app(
     dedup: Deduplicator | None = None,
     queue_size: int = 1000,
     db_timeout: float = DB_BUSY_TIMEOUT,
+    *,
+    investigate: Investigation | None = None,
+    investigation_timeout: float = INVESTIGATION_TIMEOUT,
 ) -> FastAPI:
     """Build the API. Tests pass their own database, token and deduplicator."""
     if not token or token == "change-me":
@@ -84,8 +89,25 @@ def create_app(
     db_path = Path(db_path)
     check_database(db_path)  # fail fast on a bad mount
 
-    app = FastAPI(title="SOC agent API")
+    run_investigation = investigate or partial(investigate_off_loop, db_path=db_path)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        task = asyncio.create_task(
+            work(app, run_investigation, db_path, db_timeout, investigation_timeout),
+            name="soc-alert-worker",
+        )
+        app.state.worker_task = task
+        try:
+            yield
+        finally:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+
+    app = FastAPI(title="SOC agent API", lifespan=lifespan)
     app.state.queue = asyncio.Queue(maxsize=queue_size)
+    app.state.investigating = 0
     app.state.dedup = dedup or Deduplicator(window_seconds=60)
 
     def save(alert: NormalizedAlert) -> None:

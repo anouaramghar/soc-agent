@@ -147,6 +147,22 @@ def test_mismatched_block_target_has_warning(client, database, source):
     assert "198.51.100.22" in page
 
 
+def test_approval_list_requires_auth_escapes_text_and_preserves_csrf(client, database):
+    proposal_id = queue(database)
+    assert client.get("/approval/list").status_code == 401
+    assert client.get("/approval/list", auth=(AUTH[0], "bad-secret")).status_code == 401
+    page = client.get("/approval", auth=AUTH)
+    fragment = client.get("/approval/list", auth=AUTH)
+    assert fragment.status_code == 200
+    assert fragment.headers["cache-control"] == "no-store"
+    assert "set-cookie" not in fragment.headers
+    assert "<img" not in fragment.text and "<script" not in fragment.text
+    assert "&lt;img" in fragment.text and "&lt;em&gt;model text&lt;/em&gt;" in fragment.text
+    assert form_token(fragment.text, proposal_id, "reject") == form_token(
+        page.text, proposal_id, "reject"
+    )
+
+
 def test_approve_dispatches_once(client, database, dispatched):
     proposal_id = queue(database)
     csrf = form_token(client.get("/approval", auth=AUTH).text, proposal_id, "approve")
@@ -276,6 +292,7 @@ def test_executor_refusal_on_page_keeps_decision(client, database, monkeypatch):
     response = client.post(url, auth=AUTH, data={"csrf_token": csrf})
 
     assert response.status_code == 422
+    assert 'class="notice error" role="alert"' in response.text
     assert "Executor refused the block" in response.text
     assert "Protected IP &lt;172.30.1.30&gt;" in response.text
     assert client.post(url, auth=AUTH, data={"csrf_token": csrf}).status_code == 409
@@ -283,6 +300,25 @@ def test_executor_refusal_on_page_keeps_decision(client, database, monkeypatch):
     with closing(db.connect(database)) as conn:
         assert db.list_proposals(conn, ProposalStatus.APPROVED)[0].id == proposal_id
         assert decisions(conn) == [("proposal_approved", proposal_id)]
+
+
+def test_protected_block_banner_matches_executor_audit(client, database, monkeypatch):
+    monkeypatch.setenv("SOC_DB_PATH", str(database))
+    proposal_id = queue(database, target="172.30.1.30")
+    csrf = form_token(client.get("/approval", auth=AUTH).text, proposal_id, "approve")
+
+    response = client.post(f"/approval/{proposal_id}/approve", auth=AUTH, data={"csrf_token": csrf})
+
+    assert response.status_code == 422
+    assert 'class="notice error" role="alert"' in response.text
+    with closing(db.connect(database)) as conn:
+        [attempt, failure] = [entry for entry in db.list_audit(conn) if entry.actor == "executor"]
+    assert attempt.event == "block_attempt"
+    assert failure.event == "block_failed"
+    details = json.loads(failure.details)
+    assert details["proposal_id"] == proposal_id
+    assert details["reason"] == "Refusing to block protected address 172.30.1.30"
+    assert details["reason"] in response.text
 
 
 def test_audit_failure_rolls_back_the_decision(database):

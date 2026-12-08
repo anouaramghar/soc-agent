@@ -1,0 +1,75 @@
+<p id="approval-status" role="status">{{ cards|length }} pending · {{ queued }} queued · {{ investigating }} being investigated</p>
+<div id="approval-list" data-refresh-url="{{ url_for('approval_list').path }}">
+  {% for card in cards %}
+  {% set proposal = card.proposal %}
+  {% set alert = card.alert %}
+  {% set verdict = card.verdict %}
+  <article aria-labelledby="proposal-{{ proposal.id }}">
+    <h2 id="proposal-{{ proposal.id }}">Proposal #{{ proposal.id }} · {{ alert.description }}</h2>
+    <dl>
+      <div><dt>Rule</dt><dd>{{ alert.rule_id }}</dd></div>
+      <div><dt>Level</dt><dd>{{ alert.rule_level }}</dd></div>
+      <div><dt>Source IP</dt><dd>{{ alert.srcip or 'Unavailable' }}</dd></div>
+      <div><dt>Agent</dt><dd>{{ alert.agent_name }}{% if alert.agent_id %} ({{ alert.agent_id }}){% endif %}</dd></div>
+      <div><dt>Alert time</dt><dd><time datetime="{{ alert.timestamp.isoformat() }}">{{ alert.timestamp.isoformat(sep=' ', timespec='seconds') }}</time></dd></div>
+    </dl>
+
+    <section>
+      <h3>Verdict</h3>
+      <p><strong>{{ verdict.label.value|replace('_', ' ')|capitalize }}</strong> · {{ '%.0f'|format(verdict.confidence * 100) }}% confidence</p>
+      <p>{{ verdict.reason }}</p>
+      {% if verdict.mitre_techniques %}
+      <p>MITRE ATT&amp;CK ·
+        {% for technique in verdict.mitre_techniques %}
+          {% if technique in mitre_links %}<a href="{{ mitre_links[technique] }}">{{ technique }}</a>{% else %}{{ technique }}{% endif %}{{ ', ' if not loop.last }}
+        {% endfor %}
+      </p>
+      {% endif %}
+    </section>
+
+    <section>
+      <h3>Proposed response</h3>
+      <dl>
+        <div><dt>Action</dt><dd>{{ proposal.action.value|capitalize }}</dd></div>
+        {% if proposal.action.value == 'block' %}
+        <div><dt>Target IP</dt><dd>{{ proposal.target_ip }}</dd></div>
+        <div><dt>Duration</dt><dd>{{ proposal.duration_minutes }} minute{% if proposal.duration_minutes != 1 %}s{% endif %}</dd></div>
+        {% endif %}
+      </dl>
+    </section>
+    {% if proposal.action.value == 'block' and proposal.target_ip != alert.srcip %}
+    <p class="warning"><strong>Possible prompt injection.</strong> The proposed target {{ proposal.target_ip }} differs from the alert source IP ({{ alert.srcip or 'unavailable' }}).</p>
+    {% endif %}
+
+    <details>
+      <summary>Tool trace{% if card.trace %} ({{ card.trace|length }}){% endif %}</summary>
+      {% if card.trace %}
+      <ol>
+        {% for step in card.trace %}
+        <li>
+          <strong>{{ step.name }}</strong>{% if step.is_error %} · Error{% endif %}{% if step.cached %} · Cached{% endif %}
+          {% if step.outcome %} · {{ step.outcome|replace('_', ' ') }}{% endif %}
+          <pre>Arguments: {{ step.arguments|tojson(indent=2) }}
+Result: {{ step.result|tojson(indent=2) }}</pre>
+        </li>
+        {% endfor %}
+      </ol>
+      {% else %}
+      <p>No tool trace recorded.</p>
+      {% endif %}
+    </details>
+
+    <div class="actions">
+      {% for decision in ('approve', 'reject') %}
+      <form method="post" aria-labelledby="{{ decision }}-{{ proposal.id }} proposal-{{ proposal.id }}"
+            action="{{ url_for('approval_decision', proposal_id=proposal.id, decision=decision).path }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token(proposal.id, decision) }}">
+        <button type="submit" class="{{ decision }}" id="{{ decision }}-{{ proposal.id }}">{{ decision|capitalize }}</button>
+      </form>
+      {% endfor %}
+    </div>
+  </article>
+  {% else %}
+  <p class="empty">No proposals are awaiting review.</p>
+  {% endfor %}
+</div>

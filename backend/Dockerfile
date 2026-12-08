@@ -7,6 +7,7 @@ ENV UV_COMPILE_BYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     SOC_DB_PATH=/data/soc.db \
+    SOC_AGENT_CACHE_DIR=/data/agent-cache \
     PATH="/app/.venv/bin:$PATH"
 
 WORKDIR /app
@@ -18,11 +19,13 @@ RUN uv sync --locked --no-dev --no-install-project
 
 COPY shared/ shared/
 COPY backend/ backend/
+COPY agent/ agent/
 COPY executor/ executor/
-COPY mcp_servers/soc_respond.py mcp_servers/
-COPY data/mitre_subset.json data/
+COPY mcp_servers/ mcp_servers/
+COPY data/ data/
+COPY scripts/check_keys.py scripts/test_llm_tools.py scripts/
 
-# Run as an unprivileged user; /data holds the SQLite database (a volume).
+# Run as an unprivileged user; /data holds SQLite and the completion cache.
 RUN useradd --system --uid 1000 --home-dir /app api \
  && mkdir /data && chown api /data
 USER api
