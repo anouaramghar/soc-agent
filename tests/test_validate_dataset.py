@@ -95,7 +95,7 @@ def alert_change(**fields) -> dict:
         (alert_change(rule_level=16), "not a NormalizedAlert"),
         (alert_change(timestamp="2026-12-09T14:00:00"), "no time zone"),
         (alert_change(srcip=None), "srcip is missing"),
-        (alert_change(srcip="172.30.0.1"), "lab host that never attacks"),
+        (alert_change(srcip="172.30.0.50"), "only benign alerts come from it"),
         (alert_change(srcip="172.30.0.40"), "IT scanner"),
     ],
 )
@@ -169,9 +169,34 @@ def test_two_scenarios_cannot_share_an_ip():
     assert any("already used by scenario" in p for p in problems(entry(1), second))
 
 
-def test_alert_ids_are_unique_across_lines():
-    second = entry(2, history=[past(1, 30)])  # h001 again, on the next line
-    assert any("also used on line 1" in p for p in problems(entry(1), second))
+def test_an_id_names_one_alert_everywhere():
+    changed = past(1, 30)  # h001 again on the next line, but different
+    assert any(
+        "differs from the one on line 1" in p
+        for p in problems(entry(1), entry(2, history=[changed]))
+    )
+
+
+def test_two_lines_cannot_share_an_alert_id():
+    second = entry(2)
+    second["alert"]["id"] = "e001"
+    assert any("used by 2 lines" in p for p in problems(entry(1), second))
+
+
+def test_later_alert_from_the_same_ip_lists_the_earlier_one():
+    first = entry(1)
+    second = entry(2, history=[past(1, 59)])
+    second["alert"]["timestamp"] = "2026-12-09T15:00:00Z"
+    assert any("history misses e001" in p for p in problems(first, second))
+    second["history"].append(first["alert"])  # exactly what host_history would return
+    assert problems(first, second) == []
+
+
+def test_benign_alert_may_come_from_the_employee_workstation():
+    line = entry(category="benign", history=[])
+    line["alert"]["srcip"] = "172.30.0.50"
+    line["expected"] = {"label": "false_positive", "action": "ignore", "mitre": []}
+    assert problems(line) == []
 
 
 def test_category_counts():
@@ -203,3 +228,27 @@ def test_cli_reports_ok_and_problems(tmp_path, capsys):
 def test_the_real_dataset_is_valid():
     lines = DATASET.read_text(encoding="utf-8").splitlines()
     assert validate(lines, TECHNIQUES) == []
+
+
+@pytest.mark.skipif(not DATASET.exists(), reason="eval/dataset.jsonl not written yet")
+def test_host_history_returns_the_history_of_each_line(tmp_path, monkeypatch):
+    """Seed one database with every alert, as T16 will, and ask the real tool."""
+    from contextlib import closing
+
+    from mcp_servers.soc_investigate import host_history
+    from shared import db
+    from shared.schemas import NormalizedAlert
+
+    monkeypatch.setenv("SOC_DB_PATH", str(tmp_path / "soc.db"))
+    lines = [json.loads(line) for line in DATASET.read_text(encoding="utf-8").splitlines()]
+    with closing(db.connect(tmp_path / "soc.db")) as connection:
+        for line in lines:
+            for alert in [line["alert"], *line["history"]]:
+                db.save_alert(connection, NormalizedAlert.model_validate(alert))
+    for line in lines:
+        got = [
+            row["id"] for row in host_history(line["alert"]["srcip"], line["alert"]["timestamp"])
+        ]
+        newest = sorted(line["history"], key=lambda h: h["id"])
+        newest = sorted(newest, key=lambda h: h["timestamp"], reverse=True)[:10]
+        assert got == [h["id"] for h in newest], line["id"]

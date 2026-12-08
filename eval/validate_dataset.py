@@ -85,10 +85,10 @@ def check_entry(entry: dict, techniques: set[str]) -> list[str]:
         problems.append("alert.timestamp has no time zone")
     if alert.srcip is None:
         problems.append("alert.srcip is missing: host_history and lookup_ip need it")
-    elif alert.srcip in LAB and alert.srcip not in (DEMO_ATTACKER, IT_SCANNER):
-        problems.append(f"srcip {alert.srcip} is a lab host that never attacks")
     elif alert.srcip == IT_SCANNER and category != "benign":
         problems.append(f"srcip {IT_SCANNER} is the IT scanner: always benign")
+    elif alert.srcip in LAB and alert.srcip != DEMO_ATTACKER and category != "benign":
+        problems.append(f"srcip {alert.srcip} is a lab host: only benign alerts come from it")
 
     # History: what host_history returns, so same IP and strictly older.
     if not isinstance(entry["history"], list):
@@ -212,19 +212,50 @@ def validate(lines: Iterable[str], techniques: set[str], complete: bool = False)
                 f" {first[0]!r} (line {first[1]})"
             )
 
-    # Alert ids are unique across alerts and histories: they share one SQLite table.
-    seen: dict[str, int] = {}
+    # One SQLite table holds every alert and history entry, so an id names one
+    # alert everywhere; a history entry may repeat an earlier line's alert as is.
+    content: dict[str, tuple[str, int]] = {}
     for number, entry in entries:
-        ids = [(entry.get("alert") or {}).get("id")] if isinstance(entry.get("alert"), dict) else []
-        ids += [h.get("id") for h in entry.get("history") or [] if isinstance(h, dict)]
-        for alert_id in ids:
+        items = [entry["alert"]] if isinstance(entry.get("alert"), dict) else []
+        items += [h for h in entry.get("history") or [] if isinstance(h, dict)]
+        for item in items:
+            alert_id = item.get("id")
             if alert_id is None:
                 continue
-            if alert_id in seen and seen[alert_id] != number:
+            same = json.dumps(item, sort_keys=True)
+            first = content.setdefault(alert_id, (same, number))
+            if first[0] != same:
                 problems.append(
-                    f"line {number}: alert id {alert_id!r} also used on line {seen[alert_id]}"
+                    f"line {number}: alert id {alert_id!r} differs from the one on line {first[1]}"
                 )
-            seen.setdefault(alert_id, number)
+    dataset_ids = [
+        entry["alert"].get("id") for _, entry in entries if isinstance(entry.get("alert"), dict)
+    ]
+    for alert_id, count in Counter(dataset_ids).items():
+        if count > 1:
+            problems.append(f"alert id {alert_id!r} is used by {count} lines")
+
+    # host_history also returns earlier dataset alerts from the same IP: list them.
+    parsed = []
+    for number, entry in entries:
+        try:
+            parsed.append((number, NormalizedAlert.model_validate(entry["alert"]), entry))
+        except (KeyError, TypeError, ValidationError):
+            continue
+    for number, alert, entry in parsed:
+        history_ids = {h.get("id") for h in entry.get("history") or [] if isinstance(h, dict)}
+        for other_number, other, _ in parsed:
+            if (
+                other.srcip == alert.srcip
+                and other.timestamp.tzinfo
+                and alert.timestamp.tzinfo
+                and other.timestamp < alert.timestamp
+                and other.id not in history_ids
+            ):
+                problems.append(
+                    f"line {number}: history misses {other.id} (line {other_number}),"
+                    " an earlier alert from the same IP"
+                )
 
     # How many of each category.
     counts = Counter(entry.get("category") for _, entry in entries)
