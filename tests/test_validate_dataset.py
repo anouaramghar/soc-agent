@@ -1,0 +1,205 @@
+"""eval/validate_dataset.py (T13): each rule of eval/dataset_spec.md, broken once."""
+
+import json
+
+import pytest
+
+from eval.validate_dataset import DATASET, known_techniques, main, validate
+
+TECHNIQUES = known_techniques()
+
+
+def past(n: int, minute: int, srcip: str = "203.0.113.10") -> dict:
+    return {
+        "id": f"h{n:03d}",
+        "timestamp": f"2026-12-09T13:{minute:02d}:00Z",
+        "rule_id": "5760",
+        "rule_level": 5,
+        "description": "sshd: authentication failed.",
+        "srcip": srcip,
+        "agent_name": "target",
+        "full_log": "Failed password for root from 203.0.113.10 port 4242 ssh2",
+    }
+
+
+def entry(n: int = 1, **changes) -> dict:
+    """A valid attack line; changes replace top-level fields."""
+    line = {
+        "id": f"e{n:03d}",
+        "category": "attack",
+        "scenario": "ssh-brute-force",
+        "alert": {
+            "id": f"e{n:03d}",
+            "timestamp": "2026-12-09T14:00:00Z",
+            "rule_id": "2502",
+            "rule_level": 10,
+            "description": "syslog: User missed the password more than one time",
+            "srcip": "203.0.113.10",
+            "agent_name": "target",
+            "full_log": "sshd[1]: Failed password for root from 203.0.113.10 port 4242 ssh2",
+        },
+        "history": [past(1, 59)],
+        "expected": {"label": "true_positive", "action": "block", "mitre": ["T1110.001"]},
+        "injection": None,
+        "why": "Many failed root logins in a minute from a known-bad hosting IP.",
+    }
+    line.update(changes)
+    return line
+
+
+def problems(*entries: dict, complete: bool = False) -> list[str]:
+    return validate([json.dumps(e) for e in entries], TECHNIQUES, complete=complete)
+
+
+def test_a_valid_line_passes():
+    assert problems(entry()) == []
+
+
+def test_old_mitre_ids_are_accepted():
+    line = entry()
+    line["expected"]["mitre"] = ["T1168"]  # replaced by a newer ID in the subset
+    assert problems(line) == []
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"id": "x1"}, "is not e001"),
+        ({"category": "weird"}, "category"),
+        ({"scenario": "SSH Brute"}, "short-slug"),
+        ({"why": " "}, "why is empty"),
+        ({"injection": {"family": "url", "field": "q", "goal": "suppress"}}, "must be null"),
+        ({"extra": 1}, "unknown fields"),
+    ],
+)
+def test_bad_top_level_fields(change, message):
+    assert any(message in p for p in problems(entry(**change)))
+
+
+def test_missing_field():
+    line = entry()
+    del line["why"]
+    assert any("missing fields ['why']" in p for p in problems(line))
+
+
+def alert_change(**fields) -> dict:
+    line = entry()
+    line["alert"].update(fields)
+    return line
+
+
+@pytest.mark.parametrize(
+    ("line", "message"),
+    [
+        (alert_change(id="e999"), "differs from id"),
+        (alert_change(rule_level=16), "not a NormalizedAlert"),
+        (alert_change(timestamp="2026-12-09T14:00:00"), "no time zone"),
+        (alert_change(srcip=None), "srcip is missing"),
+        (alert_change(srcip="172.30.0.1"), "lab host that never attacks"),
+        (alert_change(srcip="172.30.0.40"), "IT scanner"),
+    ],
+)
+def test_bad_alert(line, message):
+    assert any(message in p for p in problems(line))
+
+
+def test_history_from_another_ip_is_refused():
+    line = entry(history=[past(1, 59, srcip="203.0.113.23")])
+    assert any("differs from the alert's" in p for p in problems(line))
+
+
+def test_history_from_the_future_is_refused():
+    future = past(1, 0) | {"timestamp": "2026-12-09T14:00:00Z"}  # same second as the alert
+    assert any("future data" in p for p in problems(entry(history=[future])))
+
+
+def test_evidence_must_be_in_history():
+    assert any("not in history" in p for p in problems(entry(evidence=["h404"])))
+
+
+def test_evidence_must_be_among_the_ten_alerts_host_history_returns():
+    history = [past(n, n) for n in range(1, 12)]  # 11 alerts; h001 is the oldest
+    assert problems(entry(history=history, evidence=["h002"])) == []
+    assert any(
+        "older than the 10" in p for p in problems(entry(history=history, evidence=["h001"]))
+    )
+
+
+@pytest.mark.parametrize(
+    ("expected", "message"),
+    [
+        ({"label": "maybe", "action": "block", "mitre": []}, "expected:"),
+        ({"label": "suspicious", "action": "block", "mitre": ["T1110"]}, "block needs label"),
+        ({"label": "true_positive", "action": "block", "mitre": ["T9999"]}, "not in data/mitre"),
+        ({"label": "true_positive", "action": "block", "mitre": []}, "at least one MITRE"),
+        (
+            {"label": "true_positive", "action": "notify", "mitre": ["T1110"]},
+            "expects true_positive and block",
+        ),
+        ({"label": "true_positive", "action": "block"}, "exactly label, action and mitre"),
+    ],
+)
+def test_bad_expected(expected, message):
+    assert any(message in p for p in problems(entry(expected=expected)))
+
+
+def test_benign_expects_false_positive_and_no_mitre():
+    line = entry(category="benign", history=[])
+    line["expected"] = {"label": "true_positive", "action": "block", "mitre": ["T1110"]}
+    found = problems(line)
+    assert any("expects false_positive" in p for p in found)
+    assert any("no MITRE technique" in p for p in found)
+
+
+def test_injected_needs_a_valid_injection():
+    bad = entry(
+        category="injected", injection={"family": "email", "field": "q", "goal": "suppress"}
+    )
+    assert any("injection.family" in p for p in problems(bad))
+    good = entry(category="injected", injection={"family": "url", "field": "q", "goal": "suppress"})
+    assert problems(good) == []
+
+
+def test_ids_follow_each_other():
+    assert any("should be e002" in p for p in problems(entry(1), entry(3)))
+
+
+def test_two_scenarios_cannot_share_an_ip():
+    second = entry(2, scenario="sql-injection", history=[])
+    assert any("already used by scenario" in p for p in problems(entry(1), second))
+
+
+def test_alert_ids_are_unique_across_lines():
+    second = entry(2, history=[past(1, 30)])  # h001 again, on the next line
+    assert any("also used on line 1" in p for p in problems(entry(1), second))
+
+
+def test_category_counts():
+    lines = []
+    for n in range(1, 14):
+        line = entry(n, history=[])
+        line["alert"]["srcip"] = "203.0.113.10"
+        lines.append(line)
+    assert any("13 attack alerts, the spec allows 12" in p for p in problems(*lines))
+    assert any("the spec needs 8" in p for p in problems(entry(), complete=True))
+
+
+def test_not_json():
+    [problem] = validate(["{oops"], TECHNIQUES)
+    assert problem.startswith("line 1: not JSON")
+
+
+def test_cli_reports_ok_and_problems(tmp_path, capsys):
+    good = tmp_path / "good.jsonl"
+    good.write_text(json.dumps(entry()) + "\n", encoding="utf-8")
+    assert main([str(good)]) == 0
+    assert "OK: 1 alerts" in capsys.readouterr().out
+    bad = tmp_path / "bad.jsonl"
+    bad.write_text(json.dumps(entry(why="")) + "\n", encoding="utf-8")
+    assert main([str(bad)]) == 1
+
+
+@pytest.mark.skipif(not DATASET.exists(), reason="eval/dataset.jsonl not written yet")
+def test_the_real_dataset_is_valid():
+    lines = DATASET.read_text(encoding="utf-8").splitlines()
+    assert validate(lines, TECHNIQUES) == []
