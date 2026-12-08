@@ -65,6 +65,13 @@ def test_api_down_returns_1_without_crashing(hook, alert_file):
     assert "could not reach" in Path(hook.LOG_FILE).read_text()
 
 
+def test_token_from_environment_wins(hook, alert_file, fake_api, monkeypatch):
+    monkeypatch.setenv("SOC_WEBHOOK_TOKEN", "from-env")
+    url, received = fake_api
+    assert hook.main(["custom-soc-webhook", alert_file, "from-conf", url]) == 0
+    assert received[0]["token"] == "from-env"
+
+
 def test_finds_url_when_api_key_missing(hook, alert_file, fake_api):
     url, received = fake_api
     assert hook.main(["custom-soc-webhook", alert_file, url]) == 0

@@ -21,6 +21,12 @@ services:
     volumes:
       - ./wazuh/ossec.conf:/wazuh-config-mount/etc/ossec.conf:ro
       - ./wazuh/filebeat-run:/etc/services.d/filebeat/run:ro
+      # T04: the integration that POSTs alerts to the API (see ossec.conf)
+      - ./wazuh/integrations/custom-soc-webhook:/var/ossec/integrations/custom-soc-webhook:ro
+      - ./wazuh/integrations/custom-soc-webhook.py:/var/ossec/integrations/custom-soc-webhook.py:ro
+    environment:
+      # Shared secret sent with each alert; set it in .env (make lab-up passes it)
+      SOC_WEBHOOK_TOKEN: ${SOC_WEBHOOK_TOKEN:-}
     ports:
       - "127.0.0.1:55000:55000"   # Wazuh API (JWT auth), localhost only
     networks:

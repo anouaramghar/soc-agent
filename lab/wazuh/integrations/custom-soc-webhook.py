@@ -8,11 +8,16 @@ wazuh-integratord runs it once per alert, through the shell wrapper next to it:
 - api_key:    shared secret, sent in the X-SOC-Token header (the API checks it)
 - hook_url:   where to POST, e.g. http://172.30.0.1:8000/alerts
 
+The secret normally comes from the SOC_WEBHOOK_TOKEN environment variable
+(set in .env, passed to the manager container by docker compose), so it never
+sits in ossec.conf, which is in Git. <api_key> in ossec.conf is only a fallback.
+
 It runs under Wazuh's bundled Python, so it uses the standard library only.
 It must never hang the manager: 5 s timeout, errors are logged, never raised.
 """
 
 import json
+import os
 import sys
 import urllib.error
 import urllib.request
@@ -66,6 +71,7 @@ def main(argv: list[str]) -> int:
         log(f"bad input: {e}")
         return 2
 
+    api_key = os.environ.get("SOC_WEBHOOK_TOKEN") or api_key
     rule = alert.get("rule", {})
     what = f"alert {alert.get('id', '?')} (rule {rule.get('id', '?')}, level {rule.get('level')})"
     request = build_request(alert, api_key, hook_url)
