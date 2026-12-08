@@ -46,6 +46,7 @@ class Result:
     prompt_tokens: int = 0
     completion_tokens: int = 0
     cache_hits: int = 0
+    tools: list[str] = field(default_factory=list)  # tool names the agent called, in order
 
     @classmethod
     def from_json(cls, data: dict) -> "Result":
