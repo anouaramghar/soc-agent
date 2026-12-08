@@ -20,4 +20,8 @@ jobs:
       - name: Test
         run: make test
       - name: Lab compose file is valid
+        env:
+          WAZUH_API_USER: validation-only
+          WAZUH_API_PASSWORD: validation-only
+          WAZUH_ENROLLMENT_PASSWORD: validation-only
         run: docker compose -f lab/docker-compose.yml config -q

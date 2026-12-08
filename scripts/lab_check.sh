@@ -1,14 +1,12 @@
 #!/usr/bin/env bash
-# Day 1 lab checks (T01). Prints PASS/FAIL for each, exits 1 if any fails.
-#   1. lab RAM (docker stats) < 2.2 GB
-#   2. Wazuh agent "target" is Active on the manager
-#   3. attacker -> http://target/ returns HTTP 200
-# Usage: make lab-check   (or scripts/lab_check.sh). Needs a running lab (make lab-up).
+# Usage: make lab-check (with a running lab). Set LAB_CHECK_WEBHOOK=1 when
+# a webhook receiver is listening at 172.30.0.30:8000 (requires jq).
 set -uo pipefail
 
 CONTAINERS=(wazuh-manager target attacker user)
 LIMIT_BYTES=2200000000 # 2.2 GB
 AGENT_WAIT_S="${AGENT_WAIT_S:-90}"
+ALERT_WAIT_S="${ALERT_WAIT_S:-30}"
 failures=0
 
 pass() { echo "PASS  $*"; }
@@ -75,6 +73,60 @@ if [[ "$status" =~ ^HTTP/[0-9.]+\ 200 ]]; then
   pass "HTTP: attacker -> http://target/ : $status"
 else
   fail "HTTP: attacker -> http://target/ : ${status:-no response}"
+fi
+
+# Verify TCP isolation via the traffic IP, the management IP and the host
+# gateway. A timeout counts only if curl never established a connection.
+for container in attacker user; do
+  for endpoint in 172.30.0.10:55000 172.30.1.10:55000 172.30.0.1:55000 \
+                  172.30.0.10:1515 172.30.1.10:1515; do
+    probe_exit=0
+    connects=$(docker exec "$container" curl -q --noproxy '*' -s --max-time 2 \
+      -o /dev/null -w '%{num_connects}' "http://$endpoint/") || probe_exit=$?
+    if [[ "$connects" == 0 && ( "$probe_exit" == 7 || "$probe_exit" == 28 ) ]]; then
+      pass "Isolation: $container -> $endpoint unavailable (curl exit $probe_exit)"
+    else
+      fail "Isolation: $container -> $endpoint got curl exit $probe_exit, connections=${connects:-unknown}"
+    fi
+  done
+done
+
+# Send one synthetic event through the agent's real sshd log collection path.
+marker="labcheck-$(date +%s%N)-$$"
+webhook_url=http://172.30.0.30:8000/webhook/wazuh
+if docker exec target logger -i -p authpriv.info -t sshd -- \
+  "Failed password for $marker from 192.0.2.1 port 12345 ssh2"; then
+  alert=""
+  for ((i = 0; i <= ALERT_WAIT_S; i++)); do
+    alert=$(docker exec wazuh-manager grep -m1 -F "$marker" /var/ossec/logs/alerts/alerts.json 2>/dev/null) || alert=""
+    [[ -z "$alert" ]] || break
+    ((i == ALERT_WAIT_S)) || sleep 1
+  done
+  if [[ -n "$alert" ]]; then
+    pass "Alert: target SSH test event reached Wazuh ($marker)"
+    if [[ "${LAB_CHECK_WEBHOOK:-0}" == 1 ]]; then
+      if alert_id=$(jq -er '.id | strings | select(length > 0)' <<< "$alert"); then
+        delivery=""
+        for ((i = 0; i <= ALERT_WAIT_S; i++)); do
+          delivery=$(docker exec wazuh-manager grep -F "sent alert $alert_id " /var/ossec/logs/integrations.log 2>/dev/null |
+            grep -F "to $webhook_url: HTTP 2") || delivery=""
+          [[ -z "$delivery" ]] || break
+          ((i == ALERT_WAIT_S)) || sleep 1
+        done
+        if [[ -n "$delivery" ]]; then
+          pass "Webhook: $delivery"
+        else
+          fail "Webhook: alert $alert_id did not get HTTP 2xx from $webhook_url"
+        fi
+      else
+        fail "Webhook: could not read the test alert ID (requires jq)"
+      fi
+    fi
+  else
+    fail "Alert: target SSH test event did not reach Wazuh after ${ALERT_WAIT_S}s"
+  fi
+else
+  fail "Alert: could not create the target SSH test event"
 fi
 
 if ((failures > 0)); then

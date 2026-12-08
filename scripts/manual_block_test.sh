@@ -37,14 +37,15 @@ api() {
     curl -q --noproxy '*' -kfsS --max-time 10 --header @- "$@"
 }
 
+[[ -n "${WAZUH_API_USER:-}" && -n "${WAZUH_API_PASSWORD:-}" ]] ||
+  fail 'Set WAZUH_API_USER and WAZUH_API_PASSWORD in .env and run make block-test.'
 command -v jq >/dev/null || fail 'jq is required'
 rules=$(drop_rules) || fail 'Could not list target iptables rules. Check Docker access and run make lab-up.'
 [[ -z "$rules" ]] || fail "A DROP rule for $attacker_ip already exists. Wait for it to clear before retrying."
 expect_http_200 attacker 'before block'
 expect_http_200 user 'before block'
 
-# The unmodified lab uses Wazuh's documented default credentials.
-basic_auth=$(printf '%s:%s' "${WAZUH_API_USER:-wazuh}" "${WAZUH_API_PASSWORD:-wazuh}" | base64 -w 0)
+basic_auth=$(printf '%s:%s' "$WAZUH_API_USER" "$WAZUH_API_PASSWORD" | base64 -w 0)
 jwt=$(printf 'Authorization: Basic %s\n' "$basic_auth" |
   curl -q --noproxy '*' -kfsS --max-time 10 --header @- -X POST "$api_url/security/user/authenticate?raw=true") ||
   fail 'Wazuh authentication failed. Check the API and lab credentials.'

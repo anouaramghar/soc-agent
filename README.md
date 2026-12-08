@@ -19,30 +19,34 @@ make test
 
 ## Lab
 
-The Docker lab (`lab/docker-compose.yml`) runs 4 containers on the bridge network `soc-lab` (`172.30.0.0/24`):
+The Docker lab (`lab/docker-compose.yml`) uses Docker Engine 28 or later and Docker Compose 2.36 or later. These addresses are on the `soc-lab` traffic bridge.
 
 | Container | IP | What it is |
 |---|---|---|
-| `wazuh-manager` | 172.30.0.10 | Wazuh manager 4.14.11, standalone (no indexer, dashboard or Filebeat). Enrollment on 1515, API on 55000 |
+| `wazuh-manager` | 172.30.0.10 | Wazuh manager 4.14.11, standalone (no indexer, dashboard or Filebeat). Sends alerts to the SOC webhook |
 | `target` | 172.30.0.20 | Ubuntu: nginx mock app (`/`, `/search?q=`, `/login`), sshd, Wazuh agent `target`, iptables |
 | `attacker` | 172.30.0.66 | Alpine with curl, ffuf, hydra. Run attacks from here, never from the host |
 | `user` | 172.30.0.50 | Alpine with curl, for benign traffic |
 
+Before `make lab-up`, set `WAZUH_API_USER`, `WAZUH_API_PASSWORD` and `WAZUH_ENROLLMENT_PASSWORD` in your local `.env`. Use a lab-specific API username and generate two independent passwords using the commands in [`.env.example`](.env.example). The manager configures the API user on startup and rotates the unused built-in accounts. The manager and target share the enrollment password. For the executor’s self-signed local API connection, set `WAZUH_API_VERIFY_TLS=false` in the same file.
+
 ```bash
 make lab-up      # build and start (first build takes a few minutes)
-make lab-check   # RAM < 2.2 GB, agent Active, attacker -> http://target/ returns 200 (waits up to 90 s for the agent)
+make lab-check   # check resources, target connectivity, port isolation and a synthetic SSH alert
+make block-test  # use the credentials from .env to verify a timed block
 make lab-down    # stop and remove the containers (the agent re-enrolls on the next start)
-docker exec attacker curl -I http://target/
 ```
+
+The manager and target also join `soc-lab-management` (`172.30.1.0/24`). The manager accepts API (`55000`) and enrollment (`1515`) traffic on its management interface. Docker uses that bridge for the host’s loopback API mapping. Attach the future `api` service to both bridges, keep its `172.30.0.30` traffic address, and set its `WAZUH_API_URL` to `https://wazuh-management:55000`. Wazuh still sends alerts to `http://172.30.0.30:8000/webhook/wazuh`. Run `LAB_CHECK_WEBHOOK=1 make lab-check` with a receiver running at that address to verify delivery as well.
 
 Ports are published on `127.0.0.1` only (the lab runs on a public VPS): the Wazuh API on `55000` and the mock app on `8080`. From your laptop, open an SSH tunnel:
 
 ```bash
 ssh -N -L 55000:127.0.0.1:55000 -L 8080:127.0.0.1:8080 <you>@<vps>
-curl -k -u wazuh:wazuh -X POST "https://127.0.0.1:55000/security/user/authenticate?raw=true"
+curl -k --user "$WAZUH_API_USER" -X POST "https://127.0.0.1:55000/security/user/authenticate?raw=true"
 ```
 
-The API keeps its default credentials (`wazuh` / `wazuh`), which is only acceptable because port 55000 never listens on a public interface. Never change a port mapping to `0.0.0.0`.
+Set `WAZUH_API_USER` in your shell before running the curl command. It prompts for the API password.
 
 ## How we work
 
