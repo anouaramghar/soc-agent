@@ -154,10 +154,13 @@ def _validate_verdict(
     if verdict.action == Action.BLOCK:
         if proposal is None:
             raise ValueError("A block verdict requires a successful block proposal for this alert.")
-        proposal = next(
-            (candidate for candidate in candidates if candidate.target_ip == verdict.target_ip),
-            proposal,
-        )
+        if verdict.target_ip is not None:
+            proposal = next(
+                (c for c in candidates if c.target_ip == verdict.target_ip),
+                None,
+            )
+            if proposal is None:
+                raise ValueError("Verdict target_ip must match one of this run's block proposals.")
         verdict.target_ip = proposal.target_ip
     return verdict, proposal
 

@@ -172,7 +172,11 @@ def test_block_verdict_with_no_queued_proposal_requires_repair(alert):
 @pytest.mark.skipif(find_spec(tools.RESPOND_SERVER) is None, reason="requires T12 proposal server")
 def test_block_target_comes_from_proposal_returned_over_stdio(alert, database):
     proposal = block_call(1, alert)
-    client = FakeLLM(tool_reply(proposal), answer(alert, action="block", target_ip="172.30.0.50"))
+    client = FakeLLM(
+        tool_reply(proposal),
+        answer(alert, action="block", target_ip="172.30.0.50"),  # no such proposal: repaired
+        answer(alert, action="block", target_ip=str(alert.srcip)),
+    )
     trace = []
 
     verdict = asyncio.run(
