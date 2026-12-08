@@ -1,5 +1,6 @@
 import asyncio
 import json
+import sqlite3
 from contextlib import closing
 from copy import deepcopy
 from importlib.util import find_spec
@@ -10,8 +11,9 @@ from mcp import Client
 
 from agent import llm, tools
 from agent.loop import InvestigationError, investigate
+from mcp_servers.soc_respond import propose_notify
 from shared import db
-from shared.schemas import Action, NormalizedAlert, Verdict
+from shared.schemas import Action, NormalizedAlert, ProposalStatus, Verdict
 
 
 class FakeLLM:
@@ -25,9 +27,18 @@ class FakeLLM:
 
 
 @pytest.fixture
-def alert():
+def alert(tmp_path, monkeypatch):
+    monkeypatch.setenv("SOC_DB_PATH", str(tmp_path / "soc.db"))
     path = Path(__file__).parent / "fixtures" / "sqli.json"
     return NormalizedAlert.from_wazuh(json.loads(path.read_text(encoding="utf-8")))
+
+
+@pytest.fixture
+def database(alert, tmp_path):
+    path = tmp_path / "soc.db"
+    with closing(db.connect(path)) as connection:
+        db.save_alert(connection, alert)
+    return path
 
 
 def tool_call(number, name, **arguments):
@@ -36,6 +47,12 @@ def tool_call(number, name, **arguments):
         "type": "function",
         "function": {"name": name, "arguments": json.dumps(arguments)},
     }
+
+
+def block_call(number, alert, ip=None):
+    return tool_call(
+        number, "propose_block_ip", alert_id=alert.id, ip=ip or str(alert.srcip), duration_minutes=5
+    )
 
 
 def tool_reply(*calls):
@@ -54,8 +71,9 @@ def answer(alert, **fields):
     return {"role": "assistant", "content": json.dumps(verdict | fields)}
 
 
-def test_step_limit_caps_a_batch_and_forces_tool_free_final(alert, tmp_path):
-    calls = [tool_call(n, "search_mitre", query=f"web attack {n}", k=1) for n in range(6)]
+def test_step_limit_caps_a_batch_and_forces_tool_free_final(alert, database):
+    calls = [tool_call(n, "search_mitre", query=f"web attack {n}", k=1) for n in range(5)]
+    calls.append(block_call(5, alert))
     client = FakeLLM(tool_reply(*calls[:3]), tool_reply(*calls[3:]), answer(alert))
     trace = []
 
@@ -64,18 +82,23 @@ def test_step_limit_caps_a_batch_and_forces_tool_free_final(alert, tmp_path):
             alert,
             client=client,
             trace=trace,
-            db_path=tmp_path / "soc.db",
-            servers=["mcp_servers.soc_investigate"],
+            db_path=database,
         )
     )
 
     assert verdict == Verdict.model_validate_json(answer(alert)["content"])
-    assert [step.arguments["query"] for step in trace] == [f"web attack {n}" for n in range(4)]
+    assert [step.arguments["query"] for step in trace[:5]] == [f"web attack {n}" for n in range(5)]
+    assert [step.outcome for step in trace] == [None] * 4 + ["budget_rejected"] * 2
+    assert [step.is_error for step in trace] == [False] * 4 + [True] * 2
+    assert trace[5].name == "propose_block_ip"
+    assert trace[5].arguments["ip"] == str(alert.srcip)
     messages, tools = client.requests[-1]
     assert not tools
     tool_messages = [message for message in messages if message["role"] == "tool"]
     assert [message["tool_call_id"] for message in tool_messages] == [call["id"] for call in calls]
     assert all(json.loads(message["content"])["is_error"] for message in tool_messages[-2:])
+    with closing(db.connect(database)) as connection:
+        assert db.list_proposals(connection) == []
 
 
 def test_tool_cache_and_trace_are_per_investigation(alert, tmp_path, monkeypatch):
@@ -147,14 +170,13 @@ def test_block_verdict_with_no_queued_proposal_requires_repair(alert):
 
 
 @pytest.mark.skipif(find_spec(tools.RESPOND_SERVER) is None, reason="requires T12 proposal server")
-def test_block_target_comes_from_proposal_returned_over_stdio(alert, tmp_path):
-    database = tmp_path / "soc.db"
-    with closing(db.connect(database)) as connection:
-        db.save_alert(connection, alert)
-    proposal = tool_call(
-        1, "propose_block_ip", alert_id=alert.id, ip=str(alert.srcip), duration_minutes=5
+def test_block_target_comes_from_proposal_returned_over_stdio(alert, database):
+    proposal = block_call(1, alert)
+    client = FakeLLM(
+        tool_reply(proposal),
+        answer(alert, action="block", target_ip="172.30.0.50"),  # no such proposal: repaired
+        answer(alert, action="block", target_ip=str(alert.srcip)),
     )
-    client = FakeLLM(tool_reply(proposal), answer(alert, action="block", target_ip="172.30.0.50"))
     trace = []
 
     verdict = asyncio.run(
@@ -168,7 +190,150 @@ def test_block_target_comes_from_proposal_returned_over_stdio(alert, tmp_path):
     assert trace[0].result["status"] == "PENDING"
     with closing(db.connect(database)) as connection:
         [stored] = db.list_proposals(connection)
+        assert db.get_verdict(connection, alert.id) == verdict
     assert stored.target_ip == verdict.target_ip
+    assert stored.status == ProposalStatus.PENDING
+
+
+def test_ignore_retires_a_block_proposal(alert, database):
+    class InspectingLLM(FakeLLM):
+        async def complete(self, messages, tools):
+            with closing(db.connect(database)) as connection:
+                assert db.list_proposals(connection, ProposalStatus.PENDING) == []
+            return await super().complete(messages, tools)
+
+    client = InspectingLLM(tool_reply(block_call(1, alert)), answer(alert, action="ignore"))
+
+    verdict = asyncio.run(investigate(alert, client=client, servers=[tools.RESPOND_SERVER]))
+
+    with closing(db.connect(database)) as connection:
+        assert db.get_verdict(connection, alert.id) == verdict
+        [proposal] = db.list_proposals(connection)
+        created, rejected = db.list_audit(connection)
+    assert proposal.status == ProposalStatus.REJECTED
+    assert created.event == "proposal_created"
+    assert rejected.event == "proposal_rejected"
+    assert json.loads(rejected.details) == {
+        "alert_id": alert.id,
+        "proposal_id": proposal.id,
+        "reason": "superseded by final verdict",
+    }
+
+
+def test_failed_repair_retires_the_run_proposals(alert, database):
+    client = FakeLLM(
+        tool_reply(block_call(1, alert)), answer(alert, confidence=2), answer(alert, confidence=-1)
+    )
+
+    with pytest.raises(InvestigationError, match="one repair attempt"):
+        asyncio.run(investigate(alert, client=client, servers=[tools.RESPOND_SERVER]))
+
+    with closing(db.connect(database)) as connection:
+        assert db.get_verdict(connection, alert.id) is None
+        [proposal] = db.list_proposals(connection)
+        _, rejected = db.list_audit(connection)
+    assert proposal.status == ProposalStatus.REJECTED
+    assert rejected.event == "proposal_rejected"
+    assert json.loads(rejected.details)["reason"] == "investigation failed"
+
+
+@pytest.mark.parametrize(
+    ("verdict_fields", "pending_index"),
+    [
+        ({"action": Action.BLOCK}, 1),
+        ({"action": Action.BLOCK, "target_ip": "192.0.2.1"}, 0),
+        ({"action": Action.NOTIFY}, 2),
+    ],
+)
+def test_only_the_selected_proposal_is_pending(alert, database, verdict_fields, pending_index):
+    client = FakeLLM(
+        tool_reply(
+            block_call(1, alert, "192.0.2.1"),
+            block_call(2, alert),
+            tool_call(3, "propose_notify", alert_id=alert.id),
+        ),
+        answer(alert, **verdict_fields),
+    )
+
+    verdict = asyncio.run(investigate(alert, client=client, servers=[tools.RESPOND_SERVER]))
+
+    with closing(db.connect(database)) as connection:
+        assert db.get_verdict(connection, alert.id) == verdict
+        proposals = db.list_proposals(connection)
+        [pending] = db.list_proposals(connection, ProposalStatus.PENDING)
+        [selected] = [
+            entry for entry in db.list_audit(connection) if entry.event == "proposal_selected"
+        ]
+    assert len(proposals) == 3
+    assert pending == proposals[pending_index]
+    assert all(
+        proposal.status == ProposalStatus.REJECTED for proposal in proposals if proposal != pending
+    )
+    assert pending.target_ip == verdict.target_ip
+    assert json.loads(selected.details) == {"alert_id": alert.id, "proposal_id": pending.id}
+
+
+def test_finalization_only_retires_proposals_from_this_run(alert, database):
+    existing = propose_notify(alert.id)
+    trace = []
+    client = FakeLLM(tool_reply(block_call(1, alert)), answer(alert, action="ignore"))
+
+    asyncio.run(investigate(alert, client=client, servers=[tools.RESPOND_SERVER], trace=trace))
+
+    with closing(db.connect(database)) as connection:
+        assert db.list_proposals(connection, ProposalStatus.PENDING) == [existing]
+        [retired] = db.list_proposals(connection, ProposalStatus.REJECTED)
+    assert trace[0].result["id"] == retired.id
+
+
+@pytest.mark.parametrize(
+    "malformed", ["missing_id", "duplicate_id", "bad_json", "non_object", "beyond_budget"]
+)
+def test_malformed_batch_dispatches_no_proposals(alert, database, malformed):
+    valid = block_call(1, alert)
+    invalid = tool_call(2, "propose_notify", alert_id=alert.id)
+    calls = [valid]
+    if malformed == "missing_id":
+        del invalid["id"]
+    elif malformed == "duplicate_id":
+        invalid["id"] = valid["id"]
+    elif malformed == "bad_json":
+        invalid["function"]["arguments"] = "{"
+    elif malformed == "non_object":
+        invalid["function"]["arguments"] = "[]"
+    else:
+        calls.extend(tool_call(n, "propose_notify", alert_id=alert.id) for n in range(3, 6))
+        del invalid["id"]
+    reply = tool_reply(*calls, invalid)
+    client = FakeLLM(reply, reply)
+
+    with pytest.raises(InvestigationError, match="one repair attempt"):
+        asyncio.run(investigate(alert, client=client, servers=[tools.RESPOND_SERVER]))
+
+    assert len(client.requests) == 2
+    messages, definitions = client.requests[1]
+    assert definitions == []
+    assert all("tool_calls" not in message for message in messages)
+    with closing(db.connect(database)) as connection:
+        assert db.list_proposals(connection) == []
+        assert db.list_audit(connection) == []
+        assert db.get_verdict(connection, alert.id) is None
+
+
+def test_verdict_and_proposals_roll_back_if_audit_fails(alert, database):
+    with closing(db.connect(database)) as connection:
+        connection.execute(
+            "CREATE TRIGGER reject_audit BEFORE INSERT ON audit "
+            "BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END"
+        )
+    client = FakeLLM(tool_reply(block_call(1, alert)), answer(alert, action="block"))
+
+    with pytest.raises(sqlite3.IntegrityError, match="audit unavailable"):
+        asyncio.run(investigate(alert, client=client, servers=[tools.RESPOND_SERVER]))
+
+    with closing(db.connect(database)) as connection:
+        assert db.get_verdict(connection, alert.id) is None
+        assert db.list_proposals(connection) == []
 
 
 def test_alert_text_stays_in_the_delimited_data_block(alert):

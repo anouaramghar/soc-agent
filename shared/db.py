@@ -2,6 +2,8 @@
 
 import json
 import sqlite3
+from collections.abc import Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 
 from shared.schemas import AuditEntry, NormalizedAlert, Proposal, ProposalStatus, Verdict
@@ -170,3 +172,90 @@ def add_audit(conn: sqlite3.Connection, entry: AuditEntry) -> None:
 def list_audit(conn: sqlite3.Connection) -> list[AuditEntry]:
     rows = conn.execute("SELECT * FROM audit ORDER BY id").fetchall()
     return [AuditEntry(**row) for row in rows]
+
+
+def finalize_investigation(
+    conn: sqlite3.Connection,
+    alert_id: str,
+    verdict: Verdict | None,
+    proposals: Sequence[Proposal],
+    selected_id: int | None,
+) -> dict[int, int]:
+    """Publish a run's verdict, staged proposals and audit together. Return the new IDs."""
+    if verdict is not None and verdict.alert_id != alert_id:
+        raise ValueError("Expected a verdict for this alert.")
+    selected = next((p for p in proposals if p.id == selected_id), None)
+    if selected_id is not None and (
+        selected is None
+        or verdict is None
+        or selected.action != verdict.action
+        or selected.target_ip != verdict.target_ip
+    ):
+        raise ValueError("The selected proposal must match the verdict.")
+
+    ids = {}
+    audit_rows = []
+    timestamp = datetime.now(UTC).isoformat()
+    with conn:
+        # The existing storage helpers commit each write independently.
+        if verdict is not None:
+            conn.execute(
+                "INSERT OR REPLACE INTO verdicts "
+                "(alert_id, label, confidence, reason, mitre_techniques, action, target_ip) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    verdict.alert_id,
+                    verdict.label,
+                    verdict.confidence,
+                    verdict.reason,
+                    json.dumps(verdict.mitre_techniques),
+                    verdict.action,
+                    _str(verdict.target_ip),
+                ),
+            )
+
+        for proposal in proposals:
+            if (
+                proposal.id is None
+                or proposal.alert_id != alert_id
+                or proposal.status != ProposalStatus.PENDING
+            ):
+                raise ValueError("Expected a staged pending proposal for this alert.")
+            keep = proposal.id == selected_id
+            cursor = conn.execute(
+                "INSERT INTO proposals (alert_id, action, target_ip, duration_minutes, status,"
+                " created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    proposal.alert_id,
+                    proposal.action,
+                    _str(proposal.target_ip),
+                    proposal.duration_minutes,
+                    ProposalStatus.PENDING if keep else ProposalStatus.REJECTED,
+                    proposal.created_at.isoformat(),
+                    _str(proposal.expires_at and proposal.expires_at.isoformat()),
+                ),
+            )
+            proposal_id = cursor.lastrowid
+            ids[proposal.id] = proposal_id
+            created = proposal.model_copy(update={"id": proposal_id})
+            audit_rows.append(
+                (
+                    created.created_at.isoformat(),
+                    "soc-respond",
+                    "proposal_created",
+                    created.model_dump_json(exclude_none=True),
+                )
+            )
+            details = {"alert_id": alert_id, "proposal_id": proposal_id}
+            if not keep:
+                details["reason"] = (
+                    "superseded by final verdict" if verdict else "investigation failed"
+                )
+            event = "proposal_selected" if keep else "proposal_rejected"
+            audit_rows.append((timestamp, "soc-agent", event, json.dumps(details)))
+
+        conn.executemany(
+            "INSERT INTO audit (timestamp, actor, event, details) VALUES (?, ?, ?, ?)",
+            audit_rows,
+        )
+    return ids
