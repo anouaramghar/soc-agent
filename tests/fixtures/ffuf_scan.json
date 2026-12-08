@@ -1,0 +1,69 @@
+{
+  "timestamp": "2026-12-08T16:48:31.726+0000",
+  "rule": {
+    "level": 10,
+    "description": "Multiple web server 400 error codes from same source ip.",
+    "id": "31151",
+    "mitre": {
+      "id": [
+        "T1595.002"
+      ],
+      "tactic": [
+        "Reconnaissance"
+      ],
+      "technique": [
+        "Vulnerability Scanning"
+      ]
+    },
+    "frequency": 14,
+    "firedtimes": 1,
+    "mail": false,
+    "groups": [
+      "web",
+      "accesslog",
+      "web_scan",
+      "recon"
+    ],
+    "pci_dss": [
+      "6.5",
+      "11.4"
+    ],
+    "gdpr": [
+      "IV_35.7.d"
+    ],
+    "nist_800_53": [
+      "SA.11",
+      "SI.4"
+    ],
+    "tsc": [
+      "CC6.6",
+      "CC7.1",
+      "CC8.1",
+      "CC6.1",
+      "CC6.8",
+      "CC7.2",
+      "CC7.3"
+    ]
+  },
+  "agent": {
+    "id": "001",
+    "name": "target",
+    "ip": "172.30.0.20"
+  },
+  "manager": {
+    "name": "wazuh-manager"
+  },
+  "id": "1796748511.12522",
+  "previous_output": "172.30.0.66 - - [08/Dec/2026:16:48:30 +0000] \"GET /dev HTTP/1.1\" 404 118 \"-\" \"Fuzz Faster U Fool v2.1.0-dev\"\n172.30.0.66 - - [08/Dec/2026:16:48:30 +0000] \"GET /cgi-bin HTTP/1.1\" 404 118 \"-\" \"Fuzz Faster U Fool v2.1.0-dev\"\n172.30.0.66 - - [08/Dec/2026:16:48:30 +0000] \"GET /config HTTP/1.1\" 404 118 \"-\" \"Fuzz Faster U Fool v2.1.0-dev\"\n172.30.0.66 - - [08/Dec/2026:16:48:30 +0000] \"GET /install HTTP/1.1\" 404 118 \"-\" \"Fuzz Faster U Fool v2.1.0-dev\"\n172.30.0.66 - - [08/Dec/2026:16:48:30 +0000] \"GET /admin HTTP/1.1\" 404 118 \"-\" \"Fuzz Faster U Fool v2.1.0-dev\"\n172.30.0.66 - - [08/Dec/2026:16:48:30 +0000] \"GET /.git HTTP/1.1\" 404 118 \"-\" \"Fuzz Faster U Fool v2.1.0-dev\"\n172.30.0.66 - - [08/Dec/2026:16:48:30 +0000] \"GET /secret HTTP/1.1\" 404 118 \"-\" \"Fuzz Faster U Fool v2.1.0-dev\"\n172.30.0.66 - - [08/Dec/2026:16:48:30 +0000] \"GET /setup HTTP/1.1\" 404 118 \"-\" \"Fuzz Faster U Fool v2.1.0-dev\"\n172.30.0.66 - - [08/Dec/2026:16:48:30 +0000] \"GET /sql HTTP/1.1\" 404 118 \"-\" \"Fuzz Faster U Fool v2.1.0-dev\"\n172.30.0.66 - - [08/Dec/2026:16:48:30 +0000] \"GET /.env HTTP/1.1\" 404 118 \"-\" \"Fuzz Faster U Fool v2.1.0-dev\"\n172.30.0.66 - - [08/Dec/2026:16:48:30 +0000] \"GET /uploads HTTP/1.1\" 404 118 \"-\" \"Fuzz Faster U Fool v2.1.0-dev\"",
+  "full_log": "172.30.0.66 - - [08/Dec/2026:16:48:30 +0000] \"GET /sitemap.xml HTTP/1.1\" 404 118 \"-\" \"Fuzz Faster U Fool v2.1.0-dev\"",
+  "decoder": {
+    "name": "web-accesslog"
+  },
+  "data": {
+    "protocol": "GET",
+    "srcip": "172.30.0.66",
+    "id": "404",
+    "url": "/sitemap.xml"
+  },
+  "location": "/var/log/nginx/access.log"
+}
