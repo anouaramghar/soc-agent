@@ -9,7 +9,7 @@ from ipaddress import IPv4Address
 import pytest
 from mcp import Client, StdioServerParameters
 
-from mcp_servers.soc_respond import MAX_BLOCK_MINUTES, propose_block_ip, propose_notify
+from mcp_servers.soc_respond import propose_block_ip, propose_notify
 from shared import db
 from shared.schemas import Action, NormalizedAlert, ProposalStatus
 
@@ -58,7 +58,7 @@ def assert_empty_queue(alerts_db):
         assert db.list_audit(conn) == []
 
 
-@pytest.mark.parametrize("ip, minutes", [(SOURCE_IP, 1), ("172.30.0.66", MAX_BLOCK_MINUTES)])
+@pytest.mark.parametrize("ip, minutes", [(SOURCE_IP, 1), ("172.30.0.66", 5)])
 def test_block_proposal_is_pending_and_audited(alerts_db, ip, minutes):
     proposal = propose_block_ip(ALERT_ID, ip, minutes)
 
@@ -114,8 +114,8 @@ def test_block_proposal_rejects_protected_addresses(alerts_db, ip):
     assert_empty_queue(alerts_db)
 
 
-@pytest.mark.parametrize("minutes", [0, -1, MAX_BLOCK_MINUTES + 1, True, 5.0, "5"])
-def test_block_proposal_requires_a_bounded_positive_integer(alerts_db, minutes):
+@pytest.mark.parametrize("minutes", [0, -1, 2, 10, 60, True, 5.0, "5"])
+def test_block_proposal_requires_one_of_the_allowed_integer_durations(alerts_db, minutes):
     with pytest.raises(ValueError, match="duration_minutes must be an integer"):
         propose_block_ip(ALERT_ID, SOURCE_IP, minutes)
 
@@ -149,6 +149,9 @@ def test_proposal_tools_over_stdio(alerts_db):
                 "propose_notify": {"alert_id"},
             }
 
+            block_tool = next(tool for tool in listed.tools if tool.name == "propose_block_ip")
+            assert "1 or 5 minutes" in block_tool.description
+
             block_args = {"alert_id": ALERT_ID, "ip": SOURCE_IP, "duration_minutes": 5}
             block = await client.call_tool("propose_block_ip", block_args)
             notify = await client.call_tool("propose_notify", {"alert_id": ALERT_ID})
@@ -160,6 +163,9 @@ def test_proposal_tools_over_stdio(alerts_db):
                 {"duration_minutes": True},
                 {"duration_minutes": "5"},
                 {"duration_minutes": 5.0},
+                {"duration_minutes": 2},
+                {"duration_minutes": 10},
+                {"duration_minutes": 60},
             ):
                 rejected = await client.call_tool("propose_block_ip", block_args | invalid)
                 assert rejected.is_error
