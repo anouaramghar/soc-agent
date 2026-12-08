@@ -6,7 +6,7 @@ wazuh-integratord runs it once per alert, through the shell wrapper next to it:
 
 - alert_file: a temporary file holding the full alert as JSON
 - api_key:    shared secret, sent in the X-SOC-Token header (the API checks it)
-- hook_url:   where to POST, e.g. http://172.30.0.30:8000/webhook/wazuh
+- hook_url:   where to POST, e.g. http://172.30.1.30:8000/webhook/wazuh
 
 The secret normally comes from the SOC_WEBHOOK_TOKEN environment variable
 (set in .env, passed to the manager container by docker compose), so it never

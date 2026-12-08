@@ -22,7 +22,8 @@ PROTECTED_LAB_IPS = {
     IPv4Address("172.30.0.1"),  # Docker gateway, lab/docker-compose.yml
     IPv4Address("172.30.0.10"),  # Wazuh manager, lab/wazuh/ossec.conf
     IPv4Address("172.30.0.20"),  # Wazuh target, lab/wazuh/ossec.conf
-    IPv4Address("172.30.0.30"),  # API container (T09), decided on #6
+    IPv4Address("172.30.0.30"),  # former API address (T09), kept protected
+    IPv4Address("172.30.1.30"),  # API container on the management network (T09)
     IPv4Address("172.30.0.40"),  # Benign IT scanner, eval/dataset_spec.md
     IPv4Address("172.30.0.50"),  # Benign user, lab/docker-compose.yml
 }

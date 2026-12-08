@@ -37,7 +37,7 @@ make block-test  # use the credentials from .env to verify a timed block
 make lab-down    # stop and remove the containers (the agent re-enrolls on the next start)
 ```
 
-The manager and target also join `soc-lab-management` (`172.30.1.0/24`). The manager accepts API (`55000`) and enrollment (`1515`) traffic on its management interface. Docker uses that bridge for the host’s loopback API mapping. Attach the future `api` service to both bridges, keep its `172.30.0.30` traffic address, and set its `WAZUH_API_URL` to `https://wazuh-management:55000`. Wazuh still sends alerts to `http://172.30.0.30:8000/webhook/wazuh`. Run `LAB_CHECK_WEBHOOK=1 make lab-check` with a receiver running at that address to verify delivery as well.
+The manager and target also join `soc-lab-management` (`172.30.1.0/24`). The manager accepts API (`55000`) and enrollment (`1515`) traffic on its management interface. Docker uses that bridge for the host’s loopback API mapping. The `api` service (T09) sits on the management bridge only, at `172.30.1.30`, so the attacker cannot reach it; set its `WAZUH_API_URL` to `https://wazuh-management:55000`. Wazuh sends alerts to `http://172.30.1.30:8000/webhook/wazuh`. Run `LAB_CHECK_WEBHOOK=1 make lab-check` with a receiver running at that address to verify delivery as well.
 
 Ports are published on `127.0.0.1` only (the lab runs on a public VPS): the Wazuh API on `55000` and the mock app on `8080`. From your laptop, open an SSH tunnel:
 
