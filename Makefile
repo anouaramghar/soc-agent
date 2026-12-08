@@ -1,5 +1,5 @@
 .RECIPEPREFIX = >
-.PHONY: install test lint fmt check-keys mitre lab-up lab-down lab-check block-test
+.PHONY: install test lint fmt check-keys llm-test mitre lab-up lab-down lab-check block-test
 
 install:   ## install all dependencies
 > uv sync
@@ -17,6 +17,9 @@ fmt:       ## auto-fix code style
 
 check-keys: ## check the API keys in .env (never prints them)
 > uv run python scripts/check_keys.py
+
+llm-test:  ## check live model tool calling and verdicts
+> uv run python -m scripts.test_llm_tools $(LLM_TEST_ARGS)
 
 mitre:     ## rebuild data/mitre_subset.json from the pinned ATT&CK release
 > uv run python scripts/build_mitre_subset.py
