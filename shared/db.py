@@ -15,7 +15,8 @@ CREATE TABLE IF NOT EXISTS alerts (
     description TEXT NOT NULL,
     srcip       TEXT,
     agent_name  TEXT NOT NULL,
-    full_log    TEXT NOT NULL DEFAULT ''
+    full_log    TEXT NOT NULL DEFAULT '',
+    agent_id    TEXT
 );
 
 CREATE TABLE IF NOT EXISTS verdicts (
@@ -24,7 +25,8 @@ CREATE TABLE IF NOT EXISTS verdicts (
     confidence       REAL NOT NULL,
     reason           TEXT NOT NULL,
     mitre_techniques TEXT NOT NULL,  -- JSON list
-    action           TEXT NOT NULL
+    action           TEXT NOT NULL,
+    target_ip        TEXT
 );
 
 CREATE TABLE IF NOT EXISTS proposals (
@@ -54,6 +56,16 @@ def connect(path: str | Path) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.executescript(SCHEMA)
+
+    # Add nullable columns to T02 databases without changing existing rows.
+    for table, column in (("alerts", "agent_id"), ("verdicts", "target_ip")):
+        column_info = "SELECT 1 FROM pragma_table_info(?) WHERE name = ?"
+        if conn.execute(column_info, (table, column)).fetchone() is None:
+            with conn:
+                conn.execute("BEGIN IMMEDIATE")
+                # Another connection may have migrated while this one waited for the lock.
+                if conn.execute(column_info, (table, column)).fetchone() is None:
+                    conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
     return conn
 
 
@@ -63,7 +75,9 @@ def _str(value) -> str | None:
 
 def save_alert(conn: sqlite3.Connection, alert: NormalizedAlert) -> None:
     conn.execute(
-        "INSERT OR IGNORE INTO alerts VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT OR IGNORE INTO alerts "
+        "(id, timestamp, rule_id, rule_level, description, srcip, agent_name, full_log, agent_id) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             alert.id,
             alert.timestamp.isoformat(),
@@ -73,6 +87,7 @@ def save_alert(conn: sqlite3.Connection, alert: NormalizedAlert) -> None:
             _str(alert.srcip),
             alert.agent_name,
             alert.full_log,
+            alert.agent_id,
         ),
     )
     conn.commit()
@@ -85,7 +100,9 @@ def get_alert(conn: sqlite3.Connection, alert_id: str) -> NormalizedAlert | None
 
 def save_verdict(conn: sqlite3.Connection, verdict: Verdict) -> None:
     conn.execute(
-        "INSERT OR REPLACE INTO verdicts VALUES (?, ?, ?, ?, ?, ?)",
+        "INSERT OR REPLACE INTO verdicts "
+        "(alert_id, label, confidence, reason, mitre_techniques, action, target_ip) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?)",
         (
             verdict.alert_id,
             verdict.label,
@@ -93,6 +110,7 @@ def save_verdict(conn: sqlite3.Connection, verdict: Verdict) -> None:
             verdict.reason,
             json.dumps(verdict.mitre_techniques),
             verdict.action,
+            _str(verdict.target_ip),
         ),
     )
     conn.commit()
