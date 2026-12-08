@@ -95,10 +95,11 @@ services:
     container_name: api
     hostname: api
     restart: unless-stopped
-    mem_limit: 256m
+    stop_grace_period: 45s  # Allow an in-flight provider request to finish during shutdown.
+    mem_limit: 512m  # uvicorn + two MCP stdio servers per investigation
     pids_limit: 128
     # Hardened: no Linux capabilities, no privilege gain, read-only filesystem
-    # except the database volume and a small /tmp (SQLite's temporary files).
+    # except the data volume and a small /tmp (investigation staging databases).
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     read_only: true
@@ -108,8 +109,17 @@ services:
       # Same secret as the manager's webhook; the API refuses to start without it.
       SOC_WEBHOOK_TOKEN: ${SOC_WEBHOOK_TOKEN:-}
       SOC_DB_PATH: /data/soc.db
+      SOC_LLM_PROVIDER: ${SOC_LLM_PROVIDER:-openrouter}
+      SOC_LLM_MODEL: ${SOC_LLM_MODEL:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      NVIDIA_NIM_API_KEY: ${NVIDIA_NIM_API_KEY:-}
+      SOC_APPROVER_TOKEN: ${SOC_APPROVER_TOKEN:-}
+      WAZUH_API_URL: https://wazuh-management:55000
+      WAZUH_API_USER: ${WAZUH_API_USER:?Set WAZUH_API_USER in .env}
+      WAZUH_API_PASSWORD: ${WAZUH_API_PASSWORD:?Set WAZUH_API_PASSWORD in .env}
+      WAZUH_API_VERIFY_TLS: ${WAZUH_API_VERIFY_TLS:-true}
     volumes:
-      - api-data:/data               # alerts survive a rebuild of the container
+      - api-data:/data               # SQLite and cached completions survive a rebuild
     networks:
       # management only: the manager posts alerts here and the executor reaches
       # the Wazuh API (55000) from here (T10, T17). Not on soclab, so the

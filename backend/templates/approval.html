@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Response approvals · SOC agent</title>
-  <style nonce="{{ style_nonce }}">
+  <style nonce="{{ page_nonce }}">
     * { box-sizing: border-box; }
     body { margin: 0; background: #f2f5f8; color: #192738; font: 1rem/1.55 system-ui, sans-serif; }
     main { width: min(52rem, 100% - 2rem); margin: 2.5rem auto 4rem; }
@@ -13,7 +13,8 @@
     h1 { font-size: clamp(1.625rem, 1.25rem + 2vw, 2.125rem); line-height: 1.2; }
     h2 { font-size: 1.3125rem; line-height: 1.3; text-wrap: balance; }
     h3 { font-size: 1rem; }
-    header p, dt { color: #485970; }
+    #approval-status, dt { color: #485970; }
+    #approval-status { margin-block-start: .35rem; }
     article, .empty { background: #fff; border: 1px solid #cbd5e1; border-radius: .65rem; }
     article, .notice, .empty { margin-block-start: 1.25rem; padding: clamp(.85rem, 3vw, 1.4rem); }
     article { display: grid; gap: 1rem; overflow-wrap: anywhere; }
@@ -42,83 +43,47 @@
 <main>
   <header>
     <h1>Response approvals</h1>
-    <p>{{ cards|length }} pending</p>
   </header>
   {% if message %}
-  <p class="notice{% if failed %} error{% endif %}" role="status">{{ message }}</p>
+  <p class="notice{% if failed %} error{% endif %}" role="{{ 'alert' if failed else 'status' }}">{{ message }}</p>
   {% endif %}
-  {% for card in cards %}
-  {% set proposal = card.proposal %}
-  {% set alert = card.alert %}
-  {% set verdict = card.verdict %}
-  <article aria-labelledby="proposal-{{ proposal.id }}">
-    <h2 id="proposal-{{ proposal.id }}">Proposal #{{ proposal.id }} · {{ alert.description }}</h2>
-    <dl>
-      <div><dt>Rule</dt><dd>{{ alert.rule_id }}</dd></div>
-      <div><dt>Level</dt><dd>{{ alert.rule_level }}</dd></div>
-      <div><dt>Source IP</dt><dd>{{ alert.srcip or 'Unavailable' }}</dd></div>
-      <div><dt>Agent</dt><dd>{{ alert.agent_name }}{% if alert.agent_id %} ({{ alert.agent_id }}){% endif %}</dd></div>
-      <div><dt>Alert time</dt><dd><time datetime="{{ alert.timestamp.isoformat() }}">{{ alert.timestamp.isoformat(sep=' ', timespec='seconds') }}</time></dd></div>
-    </dl>
-
-    <section>
-      <h3>Verdict</h3>
-      <p><strong>{{ verdict.label.value|replace('_', ' ')|capitalize }}</strong> · {{ '%.0f'|format(verdict.confidence * 100) }}% confidence</p>
-      <p>{{ verdict.reason }}</p>
-      {% if verdict.mitre_techniques %}
-      <p>MITRE ATT&amp;CK ·
-        {% for technique in verdict.mitre_techniques %}
-          {% if technique in mitre_links %}<a href="{{ mitre_links[technique] }}">{{ technique }}</a>{% else %}{{ technique }}{% endif %}{{ ', ' if not loop.last }}
-        {% endfor %}
-      </p>
-      {% endif %}
-    </section>
-
-    <section>
-      <h3>Proposed response</h3>
-      <dl>
-        <div><dt>Action</dt><dd>{{ proposal.action.value|capitalize }}</dd></div>
-        {% if proposal.action.value == 'block' %}
-        <div><dt>Target IP</dt><dd>{{ proposal.target_ip }}</dd></div>
-        <div><dt>Duration</dt><dd>{{ proposal.duration_minutes }} minute{% if proposal.duration_minutes != 1 %}s{% endif %}</dd></div>
-        {% endif %}
-      </dl>
-    </section>
-    {% if proposal.action.value == 'block' and proposal.target_ip != alert.srcip %}
-    <p class="warning"><strong>Possible prompt injection.</strong> The proposed target {{ proposal.target_ip }} differs from the alert source IP ({{ alert.srcip or 'unavailable' }}).</p>
-    {% endif %}
-
-    <details>
-      <summary>Tool trace{% if card.trace %} ({{ card.trace|length }}){% endif %}</summary>
-      {% if card.trace %}
-      <ol>
-        {% for step in card.trace %}
-        <li>
-          <strong>{{ step.name }}</strong>{% if step.is_error %} · Error{% endif %}{% if step.cached %} · Cached{% endif %}
-          {% if step.outcome %} · {{ step.outcome|replace('_', ' ') }}{% endif %}
-          <pre>Arguments: {{ step.arguments|tojson(indent=2) }}
-Result: {{ step.result|tojson(indent=2) }}</pre>
-        </li>
-        {% endfor %}
-      </ol>
-      {% else %}
-      <p>No tool trace recorded.</p>
-      {% endif %}
-    </details>
-
-    <div class="actions">
-      {% for decision in ('approve', 'reject') %}
-      <form method="post" aria-labelledby="{{ decision }}-{{ proposal.id }} proposal-{{ proposal.id }}"
-            action="{{ url_for('approval_decision', proposal_id=proposal.id, decision=decision).path }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token(proposal.id, decision) }}">
-        <button type="submit" class="{{ decision }}" id="{{ decision }}-{{ proposal.id }}">{{ decision|capitalize }}</button>
-      </form>
-      {% endfor %}
-    </div>
-  </article>
-  {% else %}
-  <p class="empty">No proposals are awaiting review.</p>
-  {% endfor %}
+  {% include "approval_list.html" %}
 </main>
+<script nonce="{{ page_nonce }}">
+  const statusLine = document.querySelector('#approval-status');
+  const list = document.querySelector('#approval-list');
+
+  async function refreshQueue() {
+    try {
+      if (document.hidden) return;
+      const response = await fetch(list.dataset.refreshUrl, {
+        mode: 'same-origin',
+        redirect: 'error',
+        signal: AbortSignal.timeout(4000),
+      });
+      if (!response.ok) return;
+
+      const template = document.createElement('template');
+      template.innerHTML = await response.text();
+      const updatedStatus = template.content.querySelector('#approval-status');
+      const updatedList = template.content.querySelector('#approval-list');
+      if (!updatedStatus || !updatedList) return;
+      if (statusLine.textContent !== updatedStatus.textContent) {
+        statusLine.textContent = updatedStatus.textContent;
+      }
+      // Check after the fetch, since the reviewer may have interacted while it was in flight.
+      if (list.contains(document.activeElement) || list.querySelector('details[open]')) return;
+      if (list.innerHTML !== updatedList.innerHTML) {
+        list.replaceChildren(...updatedList.childNodes);
+      }
+    } catch {
+      // Keep the current controls usable and retry after a temporary connection failure.
+    } finally {
+      window.setTimeout(refreshQueue, 5000);
+    }
+  }
+
+  window.setTimeout(refreshQueue, 5000);
+</script>
 </body>
 </html>
