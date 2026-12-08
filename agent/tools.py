@@ -7,6 +7,7 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 from importlib.util import find_spec
 from pathlib import Path
+from typing import Literal
 
 from mcp import Client, StdioServerParameters
 from mcp.types import Tool
@@ -22,6 +23,7 @@ class ToolStep:
     result: object
     is_error: bool = False
     cached: bool = False
+    outcome: Literal["budget_rejected"] | None = None
 
 
 @dataclass(frozen=True)
@@ -52,10 +54,13 @@ class RegisteredTool:
 
 @asynccontextmanager
 async def connect_tools(
-    servers: Sequence[str], db_path: Path | None
+    servers: Sequence[str], db_path: Path, proposal_db_path: Path
 ) -> AsyncIterator[dict[str, RegisteredTool]]:
     tools = {}
-    database = str(db_path.resolve()) if db_path is not None else os.getenv("SOC_DB_PATH")
+    database_env = {
+        "SOC_DB_PATH": os.fspath(db_path),
+        "SOC_PROPOSAL_DB_PATH": os.fspath(proposal_db_path),
+    }
     stack = AsyncExitStack()
     try:
         for module in servers:
@@ -64,7 +69,7 @@ async def connect_tools(
             server = StdioServerParameters(
                 command=sys.executable,
                 args=["-m", module],
-                env={"SOC_DB_PATH": database} if database else None,
+                env=database_env,
             )
             client = await stack.enter_async_context(Client(server, read_timeout_seconds=10))
             cursor = None

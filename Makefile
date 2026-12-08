@@ -1,7 +1,7 @@
 .RECIPEPREFIX = >
-.PHONY: install test lint fmt check-keys llm-test mitre lab-up lab-down lab-check block-test
+.PHONY: install test lint fmt check-keys llm-test mitre lab-up lab-down lab-check block-test executor-test
 
-# Pass the repo's .env to docker compose when it exists (SOC_WEBHOOK_TOKEN, T04).
+# Pass the repo's .env to Compose and live tests when it exists.
 LAB_ENV := $(if $(wildcard .env),--env-file .env)
 
 install:   ## install all dependencies
@@ -33,8 +33,11 @@ lab-up:    ## start the Docker lab (builds the images the first time)
 lab-down:  ## stop the Docker lab
 > docker compose $(LAB_ENV) -f lab/docker-compose.yml down
 
-lab-check: ## Day 1 lab checks: RAM < 2.2 GB, agent Active, attacker -> target 200
+lab-check: ## check lab resources, connectivity, Wazuh port isolation and alert ingestion
 > scripts/lab_check.sh
 
 block-test: ## verify the Wazuh API blocks the lab attacker and unblocks it after 60s
-> scripts/manual_block_test.sh
+> uv run $(LAB_ENV) --no-project -- scripts/manual_block_test.sh
+
+executor-test: ## verify the executor blocks and explicitly unblocks the lab attacker
+> uv run $(LAB_ENV) python -m scripts.executor_live_test

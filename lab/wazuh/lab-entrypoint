@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# The upstream image passes these two values through a JSON heredoc.
+if [[ ! ${API_USERNAME:-} =~ ^[a-zA-Z0-9_.-]+$ ]]; then
+  echo 'Set WAZUH_API_USER to a username using letters, digits, underscores, dots or hyphens.' >&2
+  exit 1
+fi
+password=${API_PASSWORD:-}
+if [[ ! $password =~ ^[a-zA-Z0-9_@%+!?-]{12,64}$ ||
+      ! $password =~ [a-z] || ! $password =~ [A-Z] ||
+      ! $password =~ [0-9] || ! $password =~ [_@%+!?-] ]]; then
+  echo 'Set WAZUH_API_PASSWORD to 12–64 characters with upper- and lowercase letters, digits and a symbol from _@%+!?-.' >&2
+  exit 1
+fi
+if [[ ! ${WAZUH_ENROLLMENT_PASSWORD:-} =~ ^[a-zA-Z0-9_-]{24,64}$ ]]; then
+  echo 'Set WAZUH_ENROLLMENT_PASSWORD to 24–64 letters, digits, underscores or hyphens.' >&2
+  exit 1
+fi
+
+# Wazuh starts after the filter is installed. Restrict ingress by interface
+# even when a peer on the traffic bridge can choose its own packet addresses.
+for firewall in iptables ip6tables; do
+  rule=(! -i mgmt0 -p tcp -m multiport --dports 1515,55000 -j REJECT --reject-with tcp-reset)
+  "$firewall" -w -C INPUT "${rule[@]}" 2>/dev/null ||
+    "$firewall" -w -I INPUT "${rule[@]}"
+done
+
+exec /init "$@"

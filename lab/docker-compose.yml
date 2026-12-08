@@ -1,9 +1,8 @@
-# SOC lab (T01): Wazuh manager + target + attacker + user + api on one bridge network.
+# SOC lab (T01): Wazuh manager, target, attacker, user and the SOC agent api (T09).
 # Start: make lab-up   Stop: make lab-down   Check: make lab-check
 #
 # SECURITY: this runs on a public VPS. Ports are published on 127.0.0.1 ONLY
-# (reach them through an SSH tunnel). Never publish on 0.0.0.0: the Wazuh API
-# keeps its default credentials, which is acceptable only because of this.
+# (reach them through an SSH tunnel).
 
 name: soc-lab
 
@@ -11,27 +10,34 @@ x-wazuh-version: &wazuh_version "4.14.11"
 
 services:
   wazuh-manager:
-    image: wazuh/wazuh-manager:4.14.11
+    build:
+      context: ./wazuh
+      args:
+        WAZUH_VERSION: *wazuh_version
+    image: soc-lab/wazuh-manager:4.14.11
     container_name: wazuh-manager
     hostname: wazuh-manager
     restart: unless-stopped
     mem_limit: 1280m
     ulimits:
       nofile: { soft: 655360, hard: 655360 }
-    volumes:
-      - ./wazuh/ossec.conf:/wazuh-config-mount/etc/ossec.conf:ro
-      - ./wazuh/filebeat-run:/etc/services.d/filebeat/run:ro
-      # T04: the integration that POSTs alerts to the API (see ossec.conf)
-      - ./wazuh/integrations/custom-soc-webhook:/var/ossec/integrations/custom-soc-webhook:ro
-      - ./wazuh/integrations/custom-soc-webhook.py:/var/ossec/integrations/custom-soc-webhook.py:ro
+    cap_add: [NET_ADMIN]
     environment:
-      # Shared secret sent with each alert; set it in .env (make lab-up passes it)
+      API_USERNAME: ${WAZUH_API_USER:?Set WAZUH_API_USER in .env}
+      API_PASSWORD: ${WAZUH_API_PASSWORD:?Set WAZUH_API_PASSWORD in .env}
+      WAZUH_ENROLLMENT_PASSWORD: ${WAZUH_ENROLLMENT_PASSWORD:?Set WAZUH_ENROLLMENT_PASSWORD in .env}
       SOC_WEBHOOK_TOKEN: ${SOC_WEBHOOK_TOKEN:-}
     ports:
       - "127.0.0.1:55000:55000"   # Wazuh API (JWT auth), localhost only
     networks:
       soclab:
         ipv4_address: 172.30.0.10
+      management:
+        ipv4_address: 172.30.1.10
+        interface_name: mgmt0
+        # Docker routes the loopback publish to the default-gateway network.
+        gw_priority: 1
+        aliases: [wazuh-management]
 
   target:
     build:
@@ -45,14 +51,16 @@ services:
     mem_limit: 512m
     cap_add: [NET_ADMIN]
     environment:
-      WAZUH_MANAGER: wazuh-manager
+      WAZUH_MANAGER: wazuh-management
       WAZUH_AGENT_NAME: target
+      WAZUH_ENROLLMENT_PASSWORD: ${WAZUH_ENROLLMENT_PASSWORD:?Set WAZUH_ENROLLMENT_PASSWORD in .env}
     depends_on: [wazuh-manager]
     ports:
       - "127.0.0.1:8080:80"   # mock app, localhost only
     networks:
       soclab:
         ipv4_address: 172.30.0.20
+      management: {}
 
   attacker:
     build: ./attacker
@@ -97,6 +105,9 @@ services:
     networks:
       soclab:
         ipv4_address: 172.30.0.30
+      # Only the management network reaches the Wazuh API (55000): the approval
+      # backend and executor will block through it from here (T10, T15).
+      management: {}
 
 volumes:
   api-data:
@@ -111,3 +122,11 @@ networks:
       config:
         - subnet: 172.30.0.0/24
           gateway: 172.30.0.1
+
+  # The api (T09) is on management as well as soclab (.30 on soclab).
+  management:
+    name: soc-lab-management
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.1.0/24
