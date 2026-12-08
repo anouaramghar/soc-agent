@@ -1,0 +1,39 @@
+% Rapport du projet Agent SOC IA (T20 : squelette).
+% Chaque chapitre vit dans son propre fichier de sections/, rempli par son ticket,
+% pour que deux tickets ne modifient jamais le même fichier.
+%
+% Compiler depuis report/ :  latexmk -pdf main.tex
+% Nettoyer :                 latexmk -C
+
+\documentclass[11pt,a4paper]{report}
+
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+
+\title{Agent SOC IA\\[0.5em]
+  \large Triage des alertes Wazuh par un agent IA, avec approbation humaine}
+\author{Anouar Amghar \and Marouane Ait Ali \and Hanae El Kalkha}
+\date{\today}
+% TODO (T29): établissement, encadrant et date de soutenance sur la page de titre.
+
+\begin{document}
+
+\maketitle
+\tableofcontents
+
+\input{sections/introduction}  % T29
+\input{sections/lab}           % T26
+\input{sections/executeur}     % T26
+\input{sections/agent}         % T27
+\input{sections/approbation}   % T27
+\input{sections/evaluation}    % T28
+\input{sections/redteam}       % T28
+\input{sections/limites}       % T28
+\input{sections/conclusion}    % T29
+
+\end{document}
