@@ -23,8 +23,8 @@ def load_env() -> dict[str, str]:
         for line in ENV_FILE.read_text().splitlines():
             if "=" in line and not line.lstrip().startswith("#"):
                 name, value = line.split("=", 1)
-                env[name.strip()] = value.strip()
-    env.update({k: v for k, v in os.environ.items() if k in env})
+                env[name.strip()] = value.strip().strip("\"'")
+    env.update(os.environ)
     return env
 
 
@@ -38,6 +38,8 @@ def request(url: str, headers: dict, body: dict | None = None) -> tuple[int, dic
             return resp.status, json.load(resp)
     except urllib.error.HTTPError as err:
         return err.code, {}
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError):
+        return 0, {}
 
 
 def check_openrouter(key: str) -> tuple[bool, str]:
@@ -89,7 +91,7 @@ def main() -> int:
     for name, check, required in CHECKS:
         key = env.get(name, "")
         if not key or key.startswith(PLACEHOLDER):
-            print(f"{'FAIL' if required else 'skip'}  {name}: not set in .env")
+            print(f"{'FAIL' if required else 'skip'}  {name}: not set in .env or the environment")
             failed |= required
             continue
         ok, detail = check(key)
