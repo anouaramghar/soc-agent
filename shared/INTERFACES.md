@@ -33,7 +33,7 @@ T10 dispatches the block with a JWT-authenticated `PUT /active-response?agents_l
 - Add nullable SQLite columns for agent IDs and verdict targets so existing databases remain readable.
 - Publish the T08 investigation signatures and define the proposal and executor signatures for T10 and T12.
 
-## Open questions
+## Decisions
 
-- Which configured timeout values does T05 verify for T10, and which durations will rely on SQLite cleanup?
-- Should a later version support IPv6 blocking alongside the existing IPv6 reputation lookup?
+- **Block timeout (from T05, #47):** Wazuh's own active-response timeout works. In the lab a 60 s block was removed by Wazuh after about 62 s. T10 uses the Wazuh timeout; the SQLite `expires_at` cleanup is only the fallback for durations the configured command can't express.
+- **IPv6:** IPv4-only blocking for this project. The lab is IPv4-only. `lookup_ip` may still answer for IPv6.
