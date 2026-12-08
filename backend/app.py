@@ -2,11 +2,17 @@
 
 POST /webhook/wazuh, sent by lab/wazuh/integrations/custom-soc-webhook:
   1. check the X-SOC-Token header against SOC_WEBHOOK_TOKEN (401 if wrong)
-  2. normalize the Wazuh alert into a NormalizedAlert (422 if it is not one)
+  2. read at most 256 KB (413 if bigger) and normalize the Wazuh alert into a
+     NormalizedAlert (422 if it is not one)
   3. save it in SQLite, duplicates included: host_history (T08) shows the agent
-     every attempt, e.g. all six hydra failures
-  4. queue it for the agent only if (rule_id, srcip) was not seen in the last 60 s
+     every attempt, e.g. all six hydra failures. The write runs in a thread so a
+     locked database never blocks the server; locked for 2 s → 503
+  4. queue it for the agent only if (rule_id, srcip) was not queued in the last
+     60 s (503 if the queue is full: the key is not remembered, so a retry queues)
   5. answer 202 at once: the agent takes 10-30 s, the webhook waits 5 s at most
+
+The database is opened and checked once at startup: a missing or read-only
+volume stops the API instead of failing every alert behind a healthy /health.
 
 The queue (app.state.queue) holds NormalizedAlert objects; the background
 worker that feeds them to the agent one at a time is T18.
@@ -17,8 +23,10 @@ Run it (SOC_WEBHOOK_TOKEN and SOC_DB_PATH from the environment):
 
 import asyncio
 import hmac
+import json
 import logging
 import os
+import sqlite3
 from contextlib import closing
 from pathlib import Path
 
@@ -30,8 +38,36 @@ from shared import db
 from shared.schemas import NormalizedAlert
 
 WEBHOOK_PATH = "/webhook/wazuh"
+MAX_BODY_BYTES = 256 * 1024  # real Wazuh alerts are a few KB
+DB_BUSY_TIMEOUT = 2.0  # seconds; the webhook gives up after 5
 ROOT = Path(__file__).resolve().parents[1]
 log = logging.getLogger("soc.api")
+
+
+def check_database(db_path: Path) -> None:
+    """Create the tables and prove the database is writable, or raise."""
+    with closing(db.connect(db_path)) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        connection.execute("BEGIN IMMEDIATE")
+        connection.execute(f"PRAGMA user_version = {int(version)}")  # a write that changes nothing
+        connection.rollback()
+
+
+async def read_body(request: Request) -> bytes:
+    """The request body, refused with 413 past MAX_BODY_BYTES."""
+    declared = request.headers.get("content-length")
+    if declared is not None:
+        if not declared.isdigit():
+            raise HTTPException(status_code=400, detail="bad Content-Length")
+        if int(declared) > MAX_BODY_BYTES:
+            raise HTTPException(status_code=413, detail="alert too large")
+    # Count what really arrives too: a chunked body has no Content-Length.
+    body = bytearray()
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > MAX_BODY_BYTES:
+            raise HTTPException(status_code=413, detail="alert too large")
+    return bytes(body)
 
 
 def create_app(
@@ -39,15 +75,22 @@ def create_app(
     token: str,
     dedup: Deduplicator | None = None,
     queue_size: int = 1000,
+    db_timeout: float = DB_BUSY_TIMEOUT,
 ) -> FastAPI:
     """Build the API. Tests pass their own database, token and deduplicator."""
     if not token:
         raise ValueError("SOC_WEBHOOK_TOKEN is empty: refusing to accept unauthenticated alerts")
+    db_path = Path(db_path)
+    check_database(db_path)  # fail fast on a bad mount
 
     app = FastAPI(title="SOC agent API")
     app.state.queue = asyncio.Queue(maxsize=queue_size)
     app.state.dedup = dedup or Deduplicator(window_seconds=60)
-    db_path = Path(db_path)
+
+    def save(alert: NormalizedAlert) -> None:
+        # The tables exist since startup: a plain connection, short busy timeout.
+        with closing(sqlite3.connect(db_path, timeout=db_timeout)) as connection:
+            db.save_alert(connection, alert)
 
     @app.post(WEBHOOK_PATH, status_code=202)
     async def receive_alert(request: Request, x_soc_token: str | None = Header(default=None)):
@@ -55,24 +98,33 @@ def create_app(
         if not hmac.compare_digest((x_soc_token or "").encode(), token.encode()):
             raise HTTPException(status_code=401, detail="bad or missing X-SOC-Token")
 
+        body = await read_body(request)
         try:
-            alert = NormalizedAlert.from_wazuh(await request.json())
+            alert = NormalizedAlert.from_wazuh(json.loads(body))
         except (ValueError, ValidationError) as error:  # bad JSON or not a Wazuh alert
-            raise HTTPException(status_code=422, detail=f"not a Wazuh alert: {error}") from None
+            log.warning("refused a request that is not a Wazuh alert: %s", error)
+            raise HTTPException(status_code=422, detail="not a Wazuh alert") from None
 
-        with closing(db.connect(db_path)) as connection:
-            db.save_alert(connection, alert)
+        try:
+            await asyncio.to_thread(save, alert)
+        except sqlite3.OperationalError as error:
+            if "locked" not in str(error) and "busy" not in str(error):
+                raise
+            log.warning("database busy, alert %s not saved", alert.id)
+            raise HTTPException(status_code=503, detail="database busy") from None
 
+        # No await from here to put_nowait: no other request can slip in between.
         srcip = str(alert.srcip) if alert.srcip else None
-        if not app.state.dedup.is_new(alert.rule_id, srcip):
+        if app.state.dedup.is_duplicate(alert.rule_id, srcip):
             log.info("duplicate alert %s (rule %s from %s)", alert.id, alert.rule_id, srcip)
             return {"status": "duplicate", "alert_id": alert.id}
-
         try:
             app.state.queue.put_nowait(alert)
         except asyncio.QueueFull:
-            # Saved but not queued: say so, so the webhook logs it on the manager.
+            # Saved but not queued, and not remembered: a retry can still queue it.
+            log.warning("queue full, alert %s saved but not queued", alert.id)
             raise HTTPException(status_code=503, detail="queue full") from None
+        app.state.dedup.remember(alert.rule_id, srcip)
         log.info("queued alert %s (rule %s from %s)", alert.id, alert.rule_id, srcip)
         return {"status": "queued", "alert_id": alert.id}
 

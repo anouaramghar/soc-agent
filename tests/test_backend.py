@@ -1,13 +1,15 @@
 """The webhook endpoint (T09), fed with the real alerts recorded in T04."""
 
 import json
+import sqlite3
+import stat
 from contextlib import closing
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app import WEBHOOK_PATH, create_app
+from backend.app import MAX_BODY_BYTES, WEBHOOK_PATH, create_app
 from backend.dedup import Deduplicator
 from shared import db
 
@@ -104,6 +106,67 @@ def test_full_queue_answers_503_but_keeps_the_alert(db_path, clock):
     response = client.post(WEBHOOK_PATH, json=fixture("ssh_failed.json"), headers=AUTH)
     assert response.status_code == 503
     assert len(alert_ids(db_path)) == 2
+
+
+def test_alert_refused_for_a_full_queue_queues_on_retry(db_path, clock):
+    app = create_app(db_path, TOKEN, Deduplicator(60, clock), queue_size=1)
+    client = TestClient(app)
+    client.post(WEBHOOK_PATH, json=fixture("sqli.json"), headers=AUTH)
+    assert (
+        client.post(WEBHOOK_PATH, json=fixture("ssh_failed.json"), headers=AUTH).status_code == 503
+    )
+    app.state.queue.get_nowait()  # the agent takes one alert
+    clock.now = 10  # still inside the 60 s window
+    retry = client.post(WEBHOOK_PATH, json=fixture("ssh_failed.json"), headers=AUTH)
+    assert retry.json()["status"] == "queued"  # not a duplicate: it never reached the queue
+
+
+def test_locked_database_answers_503_quickly(db_path, clock):
+    app = create_app(db_path, TOKEN, Deduplicator(60, clock), db_timeout=0.1)
+    client = TestClient(app)
+    other_writer = sqlite3.connect(db_path, isolation_level=None)
+    other_writer.execute("BEGIN EXCLUSIVE")
+    try:
+        response = client.post(WEBHOOK_PATH, json=fixture("sqli.json"), headers=AUTH)
+        assert response.status_code == 503
+        assert app.state.queue.empty()
+    finally:
+        other_writer.execute("ROLLBACK")
+        other_writer.close()
+    retry = client.post(WEBHOOK_PATH, json=fixture("sqli.json"), headers=AUTH)
+    assert retry.json()["status"] == "queued"  # not remembered as a duplicate either
+
+
+def test_too_large_body_is_refused(client, db_path):
+    big = b"x" * (MAX_BODY_BYTES + 1)
+    response = client.post(WEBHOOK_PATH, content=big, headers=AUTH)
+    assert response.status_code == 413
+    # Same without Content-Length (chunked): the bytes read are counted.
+    chunked = client.post(WEBHOOK_PATH, content=iter([big[:1000], big[1000:]]), headers=AUTH)
+    assert chunked.status_code == 413
+    assert alert_ids(db_path) == []
+
+
+def test_422_does_not_echo_validation_details(client):
+    headers = AUTH | {"Content-Type": "application/json"}
+    response = client.post(WEBHOOK_PATH, content=b'{"rule": {"id": "1"}}', headers=headers)
+    assert response.json() == {"detail": "not a Wazuh alert"}
+
+
+def test_api_refuses_to_start_on_a_read_only_database(db_path):
+    with closing(db.connect(db_path)):
+        pass
+    db_path.chmod(stat.S_IREAD)  # like a volume mounted read-only
+    try:
+        with pytest.raises(sqlite3.OperationalError, match="readonly"):
+            create_app(db_path, TOKEN)
+    finally:
+        db_path.chmod(stat.S_IREAD | stat.S_IWRITE)
+
+
+def test_api_refuses_to_start_on_a_missing_directory(tmp_path):
+    with pytest.raises(sqlite3.OperationalError):
+        create_app(tmp_path / "no-such-dir" / "soc.db", TOKEN)
 
 
 def test_health_reports_the_queue(client):
