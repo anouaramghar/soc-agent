@@ -64,7 +64,7 @@ def test_lookup_call_requires_one_named_function_with_an_id(lookup_call):
 def test_final_json_is_validated_as_a_verdict(verdict_fields):
     verdict = smoke.validate_verdict({"content": json.dumps(verdict_fields)})
     assert isinstance(verdict, Verdict)
-    assert verdict.model_dump(mode="json") == verdict_fields
+    assert verdict.model_dump(mode="json", exclude_none=True) == verdict_fields
 
 
 @pytest.mark.parametrize(
