@@ -93,6 +93,7 @@ Result: {{ step.result|tojson(indent=2) }}</pre>
       <form method="post" aria-labelledby="{{ decision }}-{{ proposal.id }} proposal-{{ proposal.id }}"
             action="{{ url_for('approval_decision', proposal_id=proposal.id, decision=decision).path }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token(proposal.id, decision) }}">
+        <input type="hidden" name="group" value="{{ card.group_ids|join(',') }}">
         <button type="submit" class="{{ decision }}" id="{{ decision }}-{{ proposal.id }}">{{ decision|capitalize }}</button>
       </form>
       {% endfor %}

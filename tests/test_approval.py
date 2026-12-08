@@ -12,7 +12,15 @@ from fastapi.testclient import TestClient
 import executor
 from backend.app import create_app
 from shared import db
-from shared.schemas import Action, Label, NormalizedAlert, Proposal, ProposalStatus, Verdict
+from shared.schemas import (
+    Action,
+    AuditEntry,
+    Label,
+    NormalizedAlert,
+    Proposal,
+    ProposalStatus,
+    Verdict,
+)
 
 AUTH = ("approver", "approval-test-secret")
 
@@ -37,6 +45,17 @@ def dispatched(database, monkeypatch):
             [approved] = db.list_proposals(conn, ProposalStatus.APPROVED)
             assert approved.id == proposal_id
             assert ("proposal_approved", proposal_id) in decisions(conn)
+            # Like the real executor: a confirmed dispatch starts the block window.
+            with conn:
+                db.add_audit(
+                    conn,
+                    AuditEntry(
+                        timestamp=datetime.now(UTC),
+                        actor="executor",
+                        event="block_succeeded",
+                        details=json.dumps({"proposal_id": proposal_id}),
+                    ),
+                )
         calls.append(proposal_id)
         return approved
 
@@ -270,7 +289,7 @@ def test_active_block_hides_approve_and_reject_still_works(client, database, dis
     assert response.status_code == 200
     pending_id = queue(database, "follow-up")
     with closing(db.connect(database)) as conn:
-        [approval] = [entry for entry in db.list_audit(conn) if entry.event == "proposal_approved"]
+        [approval] = [entry for entry in db.list_audit(conn) if entry.event == "block_succeeded"]
         expires = approval.timestamp + timedelta(minutes=1)
 
     page = client.get("/approval/list", auth=AUTH).text
@@ -293,8 +312,18 @@ def test_active_block_rechecks_stale_post_and_approval_returns_at_expiry(
     page = client.get("/approval", auth=AUTH).text
     data = {"csrf_token": form_token(page, newest, "approve")}
     with closing(db.connect(database)) as conn:
-        # Simulate an approval from the previous single-proposal flow.
+        # Simulate an earlier approval whose block Wazuh confirmed.
         db.decide_proposal(conn, earlier, ProposalStatus.APPROVED)
+        with conn:
+            db.add_audit(
+                conn,
+                AuditEntry(
+                    timestamp=datetime.now(UTC),
+                    actor="executor",
+                    event="block_succeeded",
+                    details=json.dumps({"proposal_id": earlier}),
+                ),
+            )
 
     response = client.post(f"/approval/{newest}/approve", auth=AUTH, data=data)
     assert response.status_code == 409
@@ -303,7 +332,7 @@ def test_active_block_rechecks_stale_post_and_approval_returns_at_expiry(
     with closing(db.connect(database)) as conn, conn:
         assert [p.id for p in db.list_reviewable_proposals(conn)] == [newest]
         conn.execute(
-            "UPDATE audit SET timestamp = ? WHERE event = 'proposal_approved'",
+            "UPDATE audit SET timestamp = ? WHERE event = 'block_succeeded'",
             ((datetime.now(UTC) - timedelta(minutes=1)).isoformat(),),
         )
 
@@ -503,3 +532,35 @@ def test_supersede_audit_failure_rolls_back_the_whole_group(database):
             db.decide_proposal_group(conn, newest, ProposalStatus.APPROVED)
         assert [p.id for p in db.list_proposals(conn, ProposalStatus.PENDING)] == [older, newest]
         assert decisions(conn) == []
+
+
+def test_failed_dispatch_opens_no_block_window(client, database, monkeypatch):
+    def refuse(proposal_id):
+        raise executor.ExecutorError("Wazuh unreachable")
+
+    monkeypatch.setattr(executor, "execute_block", refuse)
+    first = queue(database)
+    page = client.get("/approval", auth=AUTH).text
+    response = client.post(
+        f"/approval/{first}/approve",
+        auth=AUTH,
+        data={"csrf_token": form_token(page, first, "approve")},
+    )
+    assert response.status_code == 422
+    queue(database, "retry")
+    page = client.get("/approval/list", auth=AUTH).text
+    assert "already blocked until" not in page
+    assert 'class="approve"' in page
+
+
+def test_reject_refuses_a_group_that_changed_since_render(client, database, dispatched):
+    first = queue(database)
+    page = client.get("/approval", auth=AUTH).text
+    token = form_token(page, first, "reject")
+    queue(database, "arrived after render")
+    response = client.post(
+        f"/approval/{first}/reject", auth=AUTH, data={"csrf_token": token, "group": str(first)}
+    )
+    assert response.status_code == 409
+    with closing(db.connect(database)) as conn:
+        assert len(db.list_reviewable_proposals(conn)) >= 1

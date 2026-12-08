@@ -2,7 +2,7 @@
 
 import json
 import sqlite3
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -220,12 +220,15 @@ def list_reviewable_proposals_by_alert(
 
 
 def active_block_expirations(conn: sqlite3.Connection, now: datetime) -> dict[str, datetime]:
-    """Find unexpired block windows using the approver's decision audit."""
+    """Find unexpired block windows from the executor's confirmed dispatches.
+
+    A failed dispatch leaves no window, so the reviewer can still approve a later card.
+    """
     rows = conn.execute(
         "SELECT p.target_ip, p.duration_minutes, a.timestamp FROM proposals AS p "
         "JOIN audit AS a ON p.id = json_extract(a.details, '$.proposal_id') "
         "WHERE p.status = 'APPROVED' AND p.action = 'block' "
-        "AND a.actor = 'approver' AND a.event = 'proposal_approved'"
+        "AND a.actor = 'executor' AND a.event = 'block_succeeded'"
     )
     expirations = {}
     for ip, duration, decided_at in rows:
@@ -272,7 +275,10 @@ def decide_proposal(
 
 
 def decide_proposal_group(
-    conn: sqlite3.Connection, proposal_id: int, status: ProposalStatus
+    conn: sqlite3.Connection,
+    proposal_id: int,
+    status: ProposalStatus,
+    shown_ids: Collection[int] | None = None,
 ) -> tuple[Proposal | None, datetime | None]:
     """Commit a card's decisions together, or return the active block's expiry."""
     if status not in (ProposalStatus.APPROVED, ProposalStatus.REJECTED):
@@ -292,6 +298,10 @@ def decide_proposal_group(
 
         target_ip = row["target_ip"]
         group = list_reviewable_proposals_by_alert(conn, target_ip=target_ip)
+        # Decide only the exact proposals the reviewer saw: a card that changed since the
+        # page rendered (newer or out-of-order alerts) must be reviewed again, for both buttons.
+        if shown_ids is not None and {p.id for p in group} != set(shown_ids):
+            return None, None
         reason = None
         if status == ProposalStatus.APPROVED:
             blocked_until = active_block_expirations(conn, now).get(target_ip)
