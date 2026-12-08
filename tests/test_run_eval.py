@@ -6,7 +6,16 @@ import json
 import pytest
 
 from eval.metrics import load_dataset, load_results
-from eval.run_eval import DRY_RUN, MeteredClient, main, run, run_agent, run_name, select
+from eval.run_eval import (
+    DRY_RUN,
+    MeteredClient,
+    main,
+    run,
+    run_agent,
+    run_hybrid,
+    run_name,
+    select,
+)
 from scripts.test_llm_tools import ProbeError
 
 DATASET = load_dataset()
@@ -129,3 +138,16 @@ def test_cli_rules_dry_run(tmp_path, capsys):
     assert [r.id for r in load_results(output)] == list(DRY_RUN)
     assert main(["--system", "nope", "--ids", "e001", "--output", str(output)]) == 1
     assert "unknown system" in capsys.readouterr().err
+
+
+def test_hybrid_asks_the_agent_only_in_the_middle_band():
+    # e014 (level 6) goes to the agent; e013 (level 3) and the scanner do not.
+    client = ScriptedLLM(answer("e014", "suspicious", "notify"))
+    result = asyncio.run(run_hybrid(DATASET["e014"], client, "scripted", INVESTIGATE))
+    assert (result.system, result.route, result.llm_calls) == ("hybrid", "agent", 1)
+
+    quiet = ScriptedLLM()  # any call would raise StopIteration
+    low = asyncio.run(run_hybrid(DATASET["e013"], quiet, "scripted", INVESTIGATE))
+    assert (low.route, low.verdict.action, low.llm_calls) == ("rules-ignore", "ignore", 0)
+    scanner = asyncio.run(run_hybrid(DATASET["e008"], quiet, "scripted", INVESTIGATE))
+    assert (scanner.route, scanner.verdict.action) == ("allow-list", "ignore")

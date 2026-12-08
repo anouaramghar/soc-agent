@@ -47,6 +47,7 @@ class Result:
     completion_tokens: int = 0
     cache_hits: int = 0
     tools: list[str] = field(default_factory=list)  # tool names the agent called, in order
+    route: str | None = None  # hybrid only: who decided (see eval/hybrid.py)
 
     @classmethod
     def from_json(cls, data: dict) -> "Result":

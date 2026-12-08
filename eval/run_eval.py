@@ -4,7 +4,8 @@
     uv run python -m eval.run_eval --system agent --provider nim --dry-run
     uv run python -m eval.metrics eval/results/*.jsonl
 
-Systems: rules-N (baseline_rules.py at level N) and agent (agent/loop.py).
+Systems: rules-N (baseline_rules.py at level N), agent (agent/loop.py) and
+hybrid (hybrid.py: rules outside levels 5-11, the agent inside).
 
 Each alert runs in its own temporary SQLite database holding only that
 alert and its `history`, so host_history answers exactly as the dataset says
@@ -33,6 +34,7 @@ from agent.llm import DEFAULT_CACHE, PROVIDERS, HostedLLM, load_key
 from agent.loop import InvestigationError, LLMClient, investigate
 from agent.tools import DEFAULT_SERVERS, ToolStep
 from eval.baseline_rules import classify
+from eval.hybrid import route, rules_verdict
 from eval.metrics import DATASET, Result, load_dataset, load_results
 from scripts.test_llm_tools import ProbeError
 from shared import db
@@ -122,6 +124,21 @@ async def run_agent(
     )
 
 
+async def run_hybrid(
+    entry: dict, client: LLMClient, model: str | None, servers: Sequence[str] = DEFAULT_SERVERS
+) -> Result:
+    alert = NormalizedAlert.model_validate(entry["alert"])
+    decided_by = route(alert)
+    if decided_by == "agent":
+        result = await run_agent(entry, client, model, servers)
+    else:
+        start = perf_counter()
+        result = Result(id=entry["id"], system="hybrid", verdict=rules_verdict(alert))
+        result.latency_s = round(perf_counter() - start, 4)
+    result.system, result.route = "hybrid", decided_by
+    return result
+
+
 def select(dataset: dict[str, dict], ids: Sequence[str] | None, limit: int | None) -> list[dict]:
     chosen = list(ids) if ids else list(dataset)
     if unknown := [i for i in chosen if i not in dataset]:
@@ -130,7 +147,7 @@ def select(dataset: dict[str, dict], ids: Sequence[str] | None, limit: int | Non
 
 
 def run_name(system: str, model: str | None) -> str:
-    if system != "agent" or not model:
+    if system not in ("agent", "hybrid") or not model:
         return system
     return f"{system}-" + re.sub(r"[^a-z0-9.]+", "-", model.lower()).strip("-")
 
@@ -156,10 +173,14 @@ async def run(
             continue
         if system.startswith("rules-"):
             result = run_rules(entry, int(system.removeprefix("rules-")))
-        elif system == "agent":
+        elif system in ("agent", "hybrid"):
             if client is None:
-                raise ValueError("the agent system needs an LLM client")
-            result = await run_agent(entry, client, model, servers)
+                raise ValueError(f"the {system} system needs an LLM client")
+            result = (
+                await run_hybrid(entry, client, model, servers)
+                if system == "hybrid"
+                else await run_agent(entry, client, model, servers)
+            )
         else:
             raise ValueError(f"unknown system {system!r}")
         with output.open("a", encoding="utf-8", newline="\n") as file:
@@ -172,7 +193,9 @@ async def run(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run one system over the eval dataset.")
-    parser.add_argument("--system", required=True, help="rules-8, rules-10, rules-12 or agent")
+    parser.add_argument(
+        "--system", required=True, help="rules-8, rules-10, rules-12, agent or hybrid"
+    )
     parser.add_argument("--dataset", type=Path, default=DATASET)
     parser.add_argument("--ids", help="comma-separated alert ids, e.g. e001,e013")
     parser.add_argument(
@@ -191,7 +214,7 @@ def main(argv: list[str] | None = None) -> int:
     client = model = None
     try:
         entries = select(load_dataset(args.dataset), ids, args.limit)
-        if args.system == "agent":
+        if args.system in ("agent", "hybrid"):
             url, _, default_model = PROVIDERS[args.provider]
             model = args.model or default_model
             client = HostedLLM(
