@@ -1,4 +1,4 @@
-# SOC lab (T01): Wazuh manager + target + attacker + user on one bridge network.
+# SOC lab (T01): Wazuh manager + target + attacker + user + api on one bridge network.
 # Start: make lab-up   Stop: make lab-down   Check: make lab-check
 #
 # SECURITY: this runs on a public VPS. Ports are published on 127.0.0.1 ONLY
@@ -76,12 +76,37 @@ services:
       soclab:
         ipv4_address: 172.30.0.50
 
+  # SOC agent API (T09): Wazuh's webhook posts alerts to
+  # http://172.30.0.30:8000/webhook/wazuh. No port on the host: only the lab
+  # network reaches it, so the VPS firewall stays closed.
+  api:
+    build:
+      context: ..                    # repo root: the API imports shared/
+      dockerfile: backend/Dockerfile
+    image: soc-lab/api:lab
+    container_name: api
+    hostname: api
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      # Same secret as the manager's webhook; the API refuses to start without it.
+      SOC_WEBHOOK_TOKEN: ${SOC_WEBHOOK_TOKEN:-}
+      SOC_DB_PATH: /data/soc.db
+    volumes:
+      - api-data:/data               # alerts survive a rebuild of the container
+    networks:
+      soclab:
+        ipv4_address: 172.30.0.30
+
+volumes:
+  api-data:
+
 networks:
   soclab:
     name: soc-lab
     driver: bridge
-    # Fixed IPs: .10 manager, .20 target, .30 api (reserved for T09: Wazuh's
-    # webhook posts to http://172.30.0.30:8000), .50 user, .66 attacker.
+    # Fixed IPs: .10 manager, .20 target, .30 api (Wazuh's webhook posts to
+    # http://172.30.0.30:8000), .50 user, .66 attacker.
     ipam:
       config:
         - subnet: 172.30.0.0/24
