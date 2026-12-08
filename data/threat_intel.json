@@ -163,6 +163,24 @@
       "categories": ["link-checker"],
       "usage": "commercial",
       "note": "Website audit service the marketing team pays for: checks every catalog link each Monday, so it hits old links that 404."
+    },
+    "198.51.100.44": {
+      "reputation": "unclear",
+      "abuse_score": 28,
+      "reports": 9,
+      "categories": ["brute-force"],
+      "usage": "commercial VPN",
+      "last_reported": "2026-11-30T08:15:00Z",
+      "note": "Consumer VPN exit shared by many customers; a few reports of login guessing."
+    },
+    "203.0.113.142": {
+      "reputation": "malicious",
+      "abuse_score": 100,
+      "reports": 3115,
+      "categories": ["brute-force", "web-app-attack"],
+      "usage": "data center/hosting",
+      "last_reported": "2026-12-14T19:52:00Z",
+      "note": "WordPress botnet node: probes wp-login.php and xmlrpc.php, then brute-forces them."
     }
   }
 }
