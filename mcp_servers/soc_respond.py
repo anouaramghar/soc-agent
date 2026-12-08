@@ -1,6 +1,7 @@
 """Queue SOC proposals over stdio with ``uv run python -m mcp_servers.soc_respond``.
 
 Set ``SOC_DB_PATH`` to the alerts database. It defaults to ``soc.db`` in the repo root.
+The agent sets ``SOC_PROPOSAL_DB_PATH`` to a private database for proposals under review.
 """
 
 import os
@@ -28,7 +29,9 @@ PROTECTED_LAB_IPS = {
 
 
 def _queue_proposal(proposal: Proposal) -> Proposal:
-    path = Path(os.environ.get("SOC_DB_PATH") or ROOT / "soc.db").resolve()
+    path = Path(
+        os.environ.get("SOC_PROPOSAL_DB_PATH") or os.environ.get("SOC_DB_PATH") or ROOT / "soc.db"
+    ).resolve()
     with closing(db.connect(path)) as conn, conn:
         if db.get_alert(conn, proposal.alert_id) is None:
             raise ValueError(f"Unknown alert ID: {proposal.alert_id!r}")

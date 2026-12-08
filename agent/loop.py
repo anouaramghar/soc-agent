@@ -4,11 +4,11 @@ import argparse
 import asyncio
 import json
 import os
+import sqlite3
 import sys
 from collections.abc import Sequence
 from contextlib import closing
 from dataclasses import asdict, replace
-from ipaddress import IPv4Address
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Protocol
@@ -35,7 +35,8 @@ SYSTEM_PROMPT = (
     "If blocking cannot be proposed, choose notify or ignore based on the evidence. "
     "If recommending notify and propose_notify is available, queue that proposal. "
     "Proposals require human approval. Return only one JSON object matching this schema. "
-    "Use the alert's ID and omit target_ip, which the agent fills from the block proposal.\n"
+    "Use the alert's ID. For a block verdict, target_ip may name the IP from a successful "
+    "block proposal. If omitted, the agent uses the last successful block proposal.\n"
     + json.dumps(Verdict.model_json_schema())
 )
 FINAL_PROMPT = "Investigation is complete. Return the final Verdict JSON using the evidence so far."
@@ -56,26 +57,59 @@ def _data_block(tag: str, payload: str) -> str:
     return f"<{tag}>\n" + payload.replace("<", r"\u003c").replace(">", r"\u003e") + f"\n</{tag}>"
 
 
+def _no_tool_calls(calls: object) -> bool:
+    return calls is None or calls == []
+
+
+def _reject_json_constant(value: str) -> None:
+    raise ValueError(f"Invalid JSON constant: {value}")
+
+
+def _parse_tool_calls(calls: object, seen_ids: set[str]) -> list[tuple[str, str, dict]]:
+    if not isinstance(calls, list):
+        raise ValueError("Tool calls must be a list.")
+    batch_ids = set()
+    parsed = []
+    for call in calls:
+        if not isinstance(call, dict) or call.get("type") != "function":
+            raise ValueError("Each tool call must be a function call.")
+        call_id = call.get("id")
+        if not isinstance(call_id, str) or not call_id.strip():
+            raise ValueError("Each tool call must have an ID.")
+        if call_id in seen_ids or call_id in batch_ids:
+            raise ValueError("Tool call IDs must be unique.")
+        batch_ids.add(call_id)
+        function = call.get("function")
+        name = function.get("name") if isinstance(function, dict) else None
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("Each tool call must have a function name.")
+        raw = function.get("arguments")
+        if not isinstance(raw, str):
+            raise ValueError("Tool arguments must be a JSON object.")
+        try:
+            arguments = json.loads(raw, parse_constant=_reject_json_constant)
+        except (ValueError, RecursionError):
+            raise ValueError("Tool arguments must be a JSON object.") from None
+        if not isinstance(arguments, dict):
+            raise ValueError("Tool arguments must be a JSON object.")
+        parsed.append((call_id, name, arguments))
+    seen_ids.update(batch_ids)
+    return parsed
+
+
 async def _tool_step(
-    function: dict,
+    name: str,
+    arguments: dict,
     tools: dict[str, RegisteredTool],
     alert: NormalizedAlert,
     cache: dict[tuple[str, str], ToolStep],
 ) -> ToolStep:
-    name = function["name"]
-    raw = function["arguments"]
-    try:
-        arguments = json.loads(raw)
-    except (TypeError, ValueError):
-        arguments = None
-    if not isinstance(arguments, dict):
-        return ToolStep(name, raw, "Tool arguments must be a JSON object.", is_error=True)
     if name not in tools:
         return ToolStep(name, arguments, "Unknown tool.", is_error=True)
     if name in {"propose_block_ip", "propose_notify"} and arguments.get("alert_id") != alert.id:
         return ToolStep(name, arguments, "Proposal alert_id must match the alert.", is_error=True)
     if name == "host_history":
-        arguments["before"] = alert.timestamp.isoformat()
+        arguments = arguments | {"before": alert.timestamp.isoformat()}
 
     key = (name, json.dumps(arguments, sort_keys=True))
     if key in cache:
@@ -88,8 +122,9 @@ async def _tool_step(
     return step
 
 
-def _block_target(step: ToolStep, alert: NormalizedAlert) -> IPv4Address | None:
-    if step.name != "propose_block_ip" or step.is_error:
+def _successful_proposal(step: ToolStep, alert: NormalizedAlert) -> Proposal | None:
+    action = {"propose_block_ip": Action.BLOCK, "propose_notify": Action.NOTIFY}.get(step.name)
+    if action is None or step.is_error:
         return None
     try:
         proposal = Proposal.model_validate(step.result)
@@ -97,25 +132,50 @@ def _block_target(step: ToolStep, alert: NormalizedAlert) -> IPv4Address | None:
         return None
     if (
         proposal.alert_id == alert.id
-        and proposal.action == Action.BLOCK
+        and proposal.action == action
         and proposal.status == ProposalStatus.PENDING
+        and proposal.id is not None
     ):
-        return proposal.target_ip
+        return proposal
     return None
 
 
-def _validate_verdict(message: dict, alert: NormalizedAlert, target: IPv4Address | None) -> Verdict:
-    if message.get("tool_calls"):
+def _validate_verdict(
+    message: dict, alert: NormalizedAlert, proposals: list[Proposal]
+) -> tuple[Verdict, Proposal | None]:
+    if not _no_tool_calls(message.get("tool_calls")):
         raise ValueError("Return a verdict without requesting more tools.")
     content = message.get("content")
     verdict = Verdict.model_validate_json(content if isinstance(content, str) else "", strict=True)
     if verdict.alert_id != alert.id:
         raise ValueError("Verdict alert_id must match the alert.")
+    candidates = [proposal for proposal in reversed(proposals) if proposal.action == verdict.action]
+    proposal = candidates[0] if candidates else None
     if verdict.action == Action.BLOCK:
-        if target is None:
+        if proposal is None:
             raise ValueError("A block verdict requires a successful block proposal for this alert.")
-        verdict.target_ip = target
-    return verdict
+        proposal = next(
+            (candidate for candidate in candidates if candidate.target_ip == verdict.target_ip),
+            proposal,
+        )
+        verdict.target_ip = proposal.target_ip
+    return verdict, proposal
+
+
+async def _repair_verdict(
+    alert: NormalizedAlert,
+    client: LLMClient,
+    messages: list[dict],
+    proposals: list[Proposal],
+    details: str | list[dict],
+) -> tuple[Verdict, Proposal | None]:
+    repair = _data_block("validation-error", json.dumps(details))
+    messages.append({"role": "user", "content": f"Fix the verdict JSON and return it.\n{repair}"})
+    repaired = await client.complete(messages, [])
+    try:
+        return _validate_verdict(repaired, alert, proposals)
+    except (ValidationError, ValueError):
+        raise InvestigationError("No valid Verdict after one repair attempt.") from None
 
 
 async def _run(
@@ -123,56 +183,81 @@ async def _run(
     client: LLMClient,
     tools: dict[str, RegisteredTool],
     trace: list[ToolStep] | None,
-) -> Verdict:
+) -> tuple[Verdict, Proposal | None]:
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": _data_block("alert-data", alert.model_dump_json())},
     ]
     definitions = [tool.definition for tool in tools.values()]
     cache: dict[tuple[str, str], ToolStep] = {}
-    target = None
+    proposals: list[Proposal] = []
+    seen_ids: set[str] = set()
     steps = 0
     while definitions and steps < MAX_TOOL_STEPS:
         assistant = await client.complete(messages, definitions)
         calls = assistant.get("tool_calls")
-        if not calls:
+        if _no_tool_calls(calls):
             break
+        try:
+            batch = _parse_tool_calls(calls, seen_ids)
+        except ValueError as error:
+            # Keep the invalid assistant message out of the conversation and use the one repair.
+            return await _repair_verdict(alert, client, messages, proposals, str(error))
         messages.append(assistant)
-        for call in calls:
+        for call_id, name, arguments in batch:
             if steps < MAX_TOOL_STEPS:
-                step = await _tool_step(call["function"], tools, alert, cache)
+                step = await _tool_step(name, arguments, tools, alert, cache)
                 steps += 1
-                target = _block_target(step, alert) or target
-                if trace is not None:
-                    trace.append(step)
-                result = {"is_error": step.is_error, "result": step.result}
+                proposal = _successful_proposal(step, alert)
+                if proposal is not None:
+                    proposals.append(proposal)
             else:
-                # Match every tool call ID in a batched reply without exceeding the budget.
-                result = {"is_error": True, "result": "Tool step limit reached."}
+                step = ToolStep(
+                    name,
+                    arguments,
+                    "Tool step limit reached.",
+                    is_error=True,
+                    outcome="budget_rejected",
+                )
+            if trace is not None:
+                trace.append(step)
+            result = {"is_error": step.is_error, "result": step.result}
             messages.append(
-                {"role": "tool", "tool_call_id": call["id"], "content": json.dumps(result)}
+                {"role": "tool", "tool_call_id": call_id, "content": json.dumps(result)}
             )
     else:
         messages.append({"role": "user", "content": FINAL_PROMPT})
         assistant = await client.complete(messages, [])
 
     try:
-        return _validate_verdict(assistant, alert, target)
+        return _validate_verdict(assistant, alert, proposals)
     except ValidationError as error:
         details = error.errors(include_url=False, include_context=False, include_input=False)
     except ValueError as error:
         details = str(error)
 
     # An unsolicited tool call in a tool-free response has no matching tool message.
-    if not assistant.get("tool_calls"):
+    if _no_tool_calls(assistant.get("tool_calls")):
         messages.append(assistant)
-    repair = _data_block("validation-error", json.dumps(details))
-    messages.append({"role": "user", "content": f"Fix the verdict JSON and return it.\n{repair}"})
-    repaired = await client.complete(messages, [])
-    try:
-        return _validate_verdict(repaired, alert, target)
-    except (ValidationError, ValueError):
-        raise InvestigationError("No valid Verdict after one repair attempt.") from None
+    return await _repair_verdict(alert, client, messages, proposals, details)
+
+
+def _publish_investigation(
+    alert: NormalizedAlert,
+    database: Path,
+    staging: Path,
+    verdict: Verdict | None,
+    selected: Proposal | None,
+) -> dict[int, int]:
+    with closing(db.connect(staging)) as conn:
+        proposals = db.list_proposals(conn)
+    if verdict is None and not proposals:
+        return {}
+    with closing(db.connect(database)) as conn:
+        db.save_alert(conn, alert)
+        return db.finalize_investigation(
+            conn, alert.id, verdict, proposals, selected.id if selected else None
+        )
 
 
 async def investigate(
@@ -183,9 +268,29 @@ async def investigate(
     trace: list[ToolStep] | None = None,
     db_path: Path | None = None,
 ) -> Verdict:
-    """Return a validated verdict and optionally append each handled tool step to trace."""
-    async with connect_tools(servers, db_path) as tools:
-        return await _run(alert, client, tools, trace)
+    """Save and return a validated verdict and optionally append the tool trace."""
+    database = Path(
+        db_path or os.getenv("SOC_DB_PATH") or Path(__file__).resolve().parents[1] / "soc.db"
+    ).resolve()
+    trace_start = len(trace) if trace is not None else 0
+    verdict = selected = None
+    with TemporaryDirectory(prefix="soc-proposals-") as directory:
+        staging = Path(directory) / "soc.db"
+        with closing(db.connect(staging)) as conn:
+            db.save_alert(conn, alert)
+        try:
+            async with connect_tools(servers, database, staging) as tools:
+                result = await _run(alert, client, tools, trace)
+            verdict, selected = result
+        finally:
+            ids = _publish_investigation(alert, database, staging, verdict, selected)
+            if trace is not None and ids:
+                for index in range(trace_start, len(trace)):
+                    step = trace[index]
+                    proposal = _successful_proposal(step, alert)
+                    if proposal is not None and proposal.id in ids:
+                        trace[index] = replace(step, result=step.result | {"id": ids[proposal.id]})
+    return verdict
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -223,7 +328,7 @@ def main(argv: list[str] | None = None) -> int:
     except ValidationError as error:
         print(error.json(include_input=False, include_url=False), file=sys.stderr)
         return 1
-    except (InvestigationError, ProbeError, MCPError, OSError, ValueError) as error:
+    except (InvestigationError, ProbeError, MCPError, OSError, ValueError, sqlite3.Error) as error:
         print(f"Investigation failed: {error}", file=sys.stderr)
         return 1
     finally:
