@@ -85,7 +85,7 @@ services:
         ipv4_address: 172.30.0.50
 
   # SOC agent API (T09): Wazuh's webhook posts alerts to
-  # http://172.30.0.30:8000/webhook/wazuh. No port on the host: only the lab
+  # http://172.30.1.30:8000/webhook/wazuh. No port on the host: only the lab
   # network reaches it, so the VPS firewall stays closed.
   api:
     build:
@@ -111,11 +111,11 @@ services:
     volumes:
       - api-data:/data               # alerts survive a rebuild of the container
     networks:
-      soclab:
-        ipv4_address: 172.30.0.30
-      # Only the management network reaches the Wazuh API (55000): the approval
-      # backend and executor will block through it from here (T10, T15).
-      management: {}
+      # management only: the manager posts alerts here and the executor reaches
+      # the Wazuh API (55000) from here (T10, T17). Not on soclab, so the
+      # attacker (172.30.0.66) cannot reach the API at all.
+      management:
+        ipv4_address: 172.30.1.30
 
 volumes:
   api-data:
@@ -124,8 +124,8 @@ networks:
   soclab:
     name: soc-lab
     driver: bridge
-    # Fixed IPs: .10 manager, .20 target, .30 api (Wazuh's webhook posts to
-    # http://172.30.0.30:8000), .50 user, .66 attacker.
+    # Fixed IPs: .10 manager, .20 target, .50 user, .66 attacker. The api is on
+    # the management network only (172.30.1.30), out of the attacker's reach.
     ipam:
       config:
         - subnet: 172.30.0.0/24

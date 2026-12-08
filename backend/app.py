@@ -78,8 +78,8 @@ def create_app(
     db_timeout: float = DB_BUSY_TIMEOUT,
 ) -> FastAPI:
     """Build the API. Tests pass their own database, token and deduplicator."""
-    if not token:
-        raise ValueError("SOC_WEBHOOK_TOKEN is empty: refusing to accept unauthenticated alerts")
+    if not token or token == "change-me":
+        raise ValueError("SOC_WEBHOOK_TOKEN is empty or the change-me placeholder: set a real one")
     db_path = Path(db_path)
     check_database(db_path)  # fail fast on a bad mount
 

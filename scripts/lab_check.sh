@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Usage: make lab-check (with a running lab). Set LAB_CHECK_WEBHOOK=1 when
-# a webhook receiver is listening at 172.30.0.30:8000 (requires jq).
+# a webhook receiver is listening at 172.30.1.30:8000 (requires jq).
 set -uo pipefail
 
 CONTAINERS=(wazuh-manager target attacker user)
@@ -93,7 +93,7 @@ done
 
 # Send one synthetic event through the agent's real sshd log collection path.
 marker="labcheck-$(date +%s%N)-$$"
-webhook_url=http://172.30.0.30:8000/webhook/wazuh
+webhook_url=http://172.30.1.30:8000/webhook/wazuh
 if docker exec target logger -i -p authpriv.info -t sshd -- \
   "Failed password for $marker from 192.0.2.1 port 12345 ssh2"; then
   alert=""

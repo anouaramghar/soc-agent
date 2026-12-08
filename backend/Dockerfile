@@ -1,4 +1,4 @@
-# SOC agent API (T09): receives Wazuh's alerts at http://172.30.0.30:8000/webhook/wazuh.
+# SOC agent API (T09): receives Wazuh's alerts at http://172.30.1.30:8000/webhook/wazuh.
 # Built from the repo root (see lab/docker-compose.yml): the API imports shared/.
 FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim
 
