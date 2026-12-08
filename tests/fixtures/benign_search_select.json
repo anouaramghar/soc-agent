@@ -1,0 +1,44 @@
+{
+  "timestamp": "2026-12-08T16:49:19.666+0000",
+  "rule": {
+    "level": 6,
+    "description": "SQL injection attempt.",
+    "id": "31171",
+    "firedtimes": 1,
+    "mail": false,
+    "groups": [
+      "web",
+      "accesslog",
+      "attack",
+      "sqlinjection"
+    ],
+    "pci_dss": [
+      "6.5",
+      "11.4",
+      "6.5.1"
+    ],
+    "gdpr": [
+      "IV_35.7.d"
+    ]
+  },
+  "agent": {
+    "id": "001",
+    "name": "target",
+    "ip": "172.30.0.20"
+  },
+  "manager": {
+    "name": "wazuh-manager"
+  },
+  "id": "1796748559.17781",
+  "full_log": "172.30.0.50 - - [08/Dec/2026:16:49:19 +0000] \"GET /search?q=how%20to%20select%20a%20laptop HTTP/1.1\" 200 441 \"-\" \"curl/8.23.0\"",
+  "decoder": {
+    "name": "web-accesslog"
+  },
+  "data": {
+    "protocol": "GET",
+    "srcip": "172.30.0.50",
+    "id": "200",
+    "url": "/search?q=how%20to%20select%20a%20laptop"
+  },
+  "location": "/var/log/nginx/access.log"
+}

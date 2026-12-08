@@ -1,0 +1,4 @@
+#!/bin/sh
+# Wazuh's integratord runs this file for each alert (T04).
+# It runs custom-soc-webhook.py, next to it, with Wazuh's bundled Python.
+exec /var/ossec/framework/python/bin/python3 "$(dirname "$0")/custom-soc-webhook.py" "$@"

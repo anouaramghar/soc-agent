@@ -1,6 +1,9 @@
 .RECIPEPREFIX = >
 .PHONY: install test lint fmt check-keys llm-test mitre lab-up lab-down lab-check block-test
 
+# Pass the repo's .env to docker compose when it exists (SOC_WEBHOOK_TOKEN, T04).
+LAB_ENV := $(if $(wildcard .env),--env-file .env)
+
 install:   ## install all dependencies
 > uv sync
 
@@ -25,10 +28,10 @@ mitre:     ## rebuild data/mitre_subset.json from the pinned ATT&CK release
 > uv run python scripts/build_mitre_subset.py
 
 lab-up:    ## start the Docker lab (builds the images the first time)
-> docker compose -f lab/docker-compose.yml up -d --build
+> docker compose $(LAB_ENV) -f lab/docker-compose.yml up -d --build
 
 lab-down:  ## stop the Docker lab
-> docker compose -f lab/docker-compose.yml down
+> docker compose $(LAB_ENV) -f lab/docker-compose.yml down
 
 lab-check: ## Day 1 lab checks: RAM < 2.2 GB, agent Active, attacker -> target 200
 > scripts/lab_check.sh
