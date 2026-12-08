@@ -245,12 +245,25 @@ async def _run(
     return await _repair_verdict(alert, client, messages, proposals, details)
 
 
+def _published_trace(
+    trace: Sequence[ToolStep], alert: NormalizedAlert, ids: dict[int, int]
+) -> list[ToolStep]:
+    published = []
+    for step in trace:
+        proposal = _successful_proposal(step, alert)
+        if proposal is not None and proposal.id in ids:
+            step = replace(step, result=step.result | {"id": ids[proposal.id]})
+        published.append(step)
+    return published
+
+
 def _publish_investigation(
     alert: NormalizedAlert,
     database: Path,
     staging: Path,
     verdict: Verdict | None,
     selected: Proposal | None,
+    trace: Sequence[ToolStep],
 ) -> dict[int, int]:
     with closing(db.connect(staging)) as conn:
         proposals = db.list_proposals(conn)
@@ -258,8 +271,13 @@ def _publish_investigation(
         return {}
     with closing(db.connect(database)) as conn:
         db.save_alert(conn, alert)
-        return db.finalize_investigation(
-            conn, alert.id, verdict, proposals, selected.id if selected else None
+        return db.publish_investigation(
+            conn,
+            alert.id,
+            verdict,
+            proposals,
+            selected.id if selected else None,
+            tool_trace=lambda ids: [asdict(step) for step in _published_trace(trace, alert, ids)],
         )
 
 
@@ -271,11 +289,13 @@ async def investigate(
     trace: list[ToolStep] | None = None,
     db_path: Path | None = None,
 ) -> Verdict:
-    """Save and return a validated verdict and optionally append the tool trace."""
+    """Save the verdict and selected proposal's trace, and optionally return the trace."""
     database = Path(
         db_path or os.getenv("SOC_DB_PATH") or Path(__file__).resolve().parents[1] / "soc.db"
     ).resolve()
-    trace_start = len(trace) if trace is not None else 0
+    if trace is None:
+        trace = []
+    trace_start = len(trace)
     verdict = selected = None
     with TemporaryDirectory(prefix="soc-proposals-") as directory:
         staging = Path(directory) / "soc.db"
@@ -286,13 +306,10 @@ async def investigate(
                 result = await _run(alert, client, tools, trace)
             verdict, selected = result
         finally:
-            ids = _publish_investigation(alert, database, staging, verdict, selected)
-            if trace is not None and ids:
-                for index in range(trace_start, len(trace)):
-                    step = trace[index]
-                    proposal = _successful_proposal(step, alert)
-                    if proposal is not None and proposal.id in ids:
-                        trace[index] = replace(step, result=step.result | {"id": ids[proposal.id]})
+            run_trace = trace[trace_start:]
+            ids = _publish_investigation(alert, database, staging, verdict, selected, run_trace)
+            if ids:
+                trace[trace_start:] = _published_trace(run_trace, alert, ids)
     return verdict
 
 

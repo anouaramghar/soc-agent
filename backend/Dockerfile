@@ -18,6 +18,9 @@ RUN uv sync --locked --no-dev --no-install-project
 
 COPY shared/ shared/
 COPY backend/ backend/
+COPY executor/ executor/
+COPY mcp_servers/soc_respond.py mcp_servers/
+COPY data/mitre_subset.json data/
 
 # Run as an unprivileged user; /data holds the SQLite database (a volume).
 RUN useradd --system --uid 1000 --home-dir /app api \

@@ -191,6 +191,9 @@ def test_block_target_comes_from_proposal_returned_over_stdio(alert, database):
     with closing(db.connect(database)) as connection:
         [stored] = db.list_proposals(connection)
         assert db.get_verdict(connection, alert.id) == verdict
+        [stored_step] = db.get_proposal_tool_trace(connection, stored.id)
+        assert stored_step["name"] == "propose_block_ip"
+        assert stored_step["result"] == trace[0].result
     assert stored.target_ip == verdict.target_ip
     assert stored.status == ProposalStatus.PENDING
 

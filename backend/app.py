@@ -33,6 +33,7 @@ from pathlib import Path
 from fastapi import FastAPI, Header, HTTPException, Request
 from pydantic import ValidationError
 
+from backend.approval import create_approval_router
 from backend.dedup import Deduplicator
 from shared import db
 from shared.schemas import NormalizedAlert
@@ -132,6 +133,7 @@ def create_app(
     async def health():
         return {"status": "ok", "queued": app.state.queue.qsize()}
 
+    app.include_router(create_approval_router(db_path, db_timeout))
     return app
 
 
