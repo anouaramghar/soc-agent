@@ -80,6 +80,8 @@ networks:
   soclab:
     name: soc-lab
     driver: bridge
+    # Fixed IPs: .10 manager, .20 target, .30 api (reserved for T09: Wazuh's
+    # webhook posts to http://172.30.0.30:8000), .50 user, .66 attacker.
     ipam:
       config:
         - subnet: 172.30.0.0/24

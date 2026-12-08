@@ -1,12 +1,14 @@
-"""Stand-in for the API (T09) while it does not exist: receive the webhook's alerts.
+r"""Stand-in for the API (T09) while it does not exist: receive the webhook's alerts.
 
 Listens where Wazuh POSTs (custom-soc-webhook, see lab/wazuh/ossec.conf), checks
 the X-SOC-Token header against SOC_WEBHOOK_TOKEN, prints one line per alert and
 saves each alert, unchanged, as JSON: the raw material for tests/fixtures/ (T04).
 
-Run it on the VPS, from the repo root:
+Run it in a throwaway container on the api's address (172.30.0.30), from the repo root:
     set -a; . ./.env; set +a
-    python3 scripts/receive_alerts.py --host 172.30.0.1 --port 8000 --out /tmp/alerts
+    docker run --rm --name test-receiver --network soc-lab --ip 172.30.0.30 \
+      -e SOC_WEBHOOK_TOKEN -v "$PWD/scripts:/app:ro" -v /tmp/alerts:/out \
+      python:3.12-alpine python /app/receive_alerts.py --host 0.0.0.0 --out /out
 """
 
 import argparse
