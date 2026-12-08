@@ -61,7 +61,13 @@ def search_mitre(query: str, k: int = 5) -> list[dict]:
     if not techniques:
         return []
     documents = [
-        Counter(WORDS.findall(" ".join([t["name"], t["description"], *t["tactics"]]).casefold()))
+        Counter(
+            WORDS.findall(
+                " ".join(
+                    [t["id"], *t["replaces"], t["name"], t["description"], *t["tactics"]]
+                ).casefold()
+            )
+        )
         for t in techniques
     ]
     average_length = sum(document.total() for document in documents) / len(documents)
@@ -112,7 +118,7 @@ def host_history(host: str, before: str | datetime) -> list[dict]:
     """
     address = str(ip_address(host))
     cutoff = _utc_timestamp(before)
-    path = Path(os.environ.get("SOC_DB_PATH", ROOT / "soc.db")).resolve()
+    path = Path(os.environ.get("SOC_DB_PATH") or ROOT / "soc.db").resolve()
     if not path.exists():
         return []
 
