@@ -38,6 +38,16 @@ if ! grep -q '<location>/var/log/auth.log</location>' "$OSSEC_CONF"; then
 EOF
 fi
 
+# Turn off the agent's host audits (T04): SCA alone raises ~280 CIS benchmark
+# alerts on every start, some at level 7 (above our SQLi and SSH alerts), and
+# they would flood the webhook and the LLM. The lab is about network and web
+# attacks. Active response stays on: the executor needs it to block (T05, T10).
+sed -i -e '/<sca>/,/<\/sca>/s|<enabled>yes</enabled>|<enabled>no</enabled>|' \
+       -e '/<rootcheck>/,/<\/rootcheck>/s|<disabled>no</disabled>|<disabled>yes</disabled>|' \
+       -e '/<syscheck>/,/<\/syscheck>/s|<disabled>no</disabled>|<disabled>yes</disabled>|' \
+       -e '/<wodle name="syscollector">/,/<\/wodle>/s|<disabled>no</disabled>|<disabled>yes</disabled>|' \
+       "$OSSEC_CONF"
+
 stop_all() {
   echo "[entrypoint] stopping services"
   /var/ossec/bin/wazuh-control stop || true
