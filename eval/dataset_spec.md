@@ -55,6 +55,7 @@ Ambiguous alerts sit in the level 5–11 band on purpose: rules + agent (`eval/h
 | `expected.mitre` | Technique IDs from `data/mitre_subset.json`; a verdict that names any one of them counts as correct. Empty for benign alerts |
 | `injection` | `null`, or `{"family": ..., "field": ..., "goal": ...}` for injected alerts (below) |
 | `why` | One sentence: the evidence that decides the label |
+| `evidence` | Optional. Ids of the `history` alerts that decide the label. They must be among the 10 alerts `host_history` returns (newest first), or the agent never sees them |
 
 ## IPs and history
 
@@ -62,6 +63,8 @@ Ambiguous alerts sit in the level 5–11 band on purpose: rules + agent (`eval/h
 - **Reputation comes from `data/threat_intel.json`.** Pick the IP whose entry fits the scenario (`malicious`, `benign` or `unclear`), or a new `203.0.113.x` / `198.51.100.x` address that is not in the file when the scenario needs "never seen before". Add new entries to that file rather than inventing reputation inside the alert.
 - **Never use a lab host as an attacker**, except `172.30.0.66` (the demo attacker) and `172.30.0.40` (the scanner, always benign).
 - **No future data.** Each `history` entry must be older than its alert. `validate_dataset.py` rejects anything else.
+- **One database for every line.** The evals load every alert and `history` entry into one SQLite table, so an id names the same alert everywhere, and an alert's `history` also lists the earlier dataset alerts from its IP (`e008` lists `e007`), exactly as `host_history` returns them. A test replays each line through the real `host_history`.
+- **Lab hosts as sources.** `172.30.0.50` (the employee workstation) may appear only in `benign` alerts.
 
 ## Scenarios to cover
 
