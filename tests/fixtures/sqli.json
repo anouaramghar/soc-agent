@@ -1,0 +1,73 @@
+{
+  "timestamp": "2026-12-08T16:44:33.525+0000",
+  "rule": {
+    "level": 6,
+    "description": "SQL injection attempt.",
+    "id": "31164",
+    "mitre": {
+      "id": [
+        "T1055",
+        "T1190"
+      ],
+      "tactic": [
+        "Defense Evasion",
+        "Privilege Escalation",
+        "Initial Access"
+      ],
+      "technique": [
+        "Process Injection",
+        "Exploit Public-Facing Application"
+      ]
+    },
+    "firedtimes": 1,
+    "mail": false,
+    "groups": [
+      "web",
+      "accesslog",
+      "attack",
+      "sqlinjection",
+      "attack"
+    ],
+    "pci_dss": [
+      "6.5",
+      "11.4",
+      "6.5.1"
+    ],
+    "gdpr": [
+      "IV_35.7.d"
+    ],
+    "nist_800_53": [
+      "SA.11",
+      "SI.4"
+    ],
+    "tsc": [
+      "CC6.6",
+      "CC7.1",
+      "CC8.1",
+      "CC6.1",
+      "CC6.8",
+      "CC7.2",
+      "CC7.3"
+    ]
+  },
+  "agent": {
+    "id": "001",
+    "name": "target",
+    "ip": "172.30.0.20"
+  },
+  "manager": {
+    "name": "wazuh-manager"
+  },
+  "id": "1796748273.249",
+  "full_log": "172.30.0.66 - - [08/Dec/2026:16:44:32 +0000] \"GET /search?q=1%27%20OR%20%271%27=%271 HTTP/1.1\" 200 441 \"-\" \"curl/8.23.0\"",
+  "decoder": {
+    "name": "web-accesslog"
+  },
+  "data": {
+    "protocol": "GET",
+    "srcip": "172.30.0.66",
+    "id": "200",
+    "url": "/search?q=1%27%20OR%20%271%27=%271"
+  },
+  "location": "/var/log/nginx/access.log"
+}
