@@ -1,5 +1,7 @@
-# secrets: never commit
+# secrets: never commit (.env.local, .env.prod, ... too); only the dummy template is tracked
 .env
+.env.*
+!.env.example
 
 # Python
 __pycache__/
@@ -7,16 +9,25 @@ __pycache__/
 .venv/
 .pytest_cache/
 .ruff_cache/
+.coverage
+htmlcov/
 
 # local data and caches (big or personal)
 cache/
 artifacts/red-team/
 *.sqlite
 *.db
+*.sqlite-journal
+*.db-journal
+*.db-wal
+*.db-shm
+
+# logs
+*.log
+logs/
 
 # LaTeX build files (latexmk -pdf in report/); the PDF is built, never committed
 report/**/*.aux
-report/**/*.log
 report/**/*.out
 report/**/*.toc
 report/**/*.lof
@@ -26,9 +37,17 @@ report/**/*.blg
 report/**/*.fls
 report/**/*.fdb_latexmk
 report/**/*.synctex.gz
+report/**/*.xdv
+report/**/*.dvi
+report/**/*.bcf
+report/**/*.run.xml
+report/**/*.nav
+report/**/*.snm
+report/**/*.vrb
 report/**/*.pdf
 
 # editor / OS
 .vscode/
 .idea/
 .DS_Store
+Thumbs.db
