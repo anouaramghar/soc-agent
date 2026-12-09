@@ -9,6 +9,7 @@ from eval.metrics import load_dataset, load_results
 from eval.run_eval import (
     DRY_RUN,
     MeteredClient,
+    case_hash,
     main,
     run,
     run_agent,
@@ -113,6 +114,63 @@ def test_metered_client_counts_cache_hits():
     assert (metered.calls, metered.cache_hits, metered.prompt_tokens) == (1, 1, 0)
 
 
+def test_failed_requests_are_counted():
+    result = asyncio.run(run_agent(DATASET["e013"], ScriptedLLM(ProbeError("HTTP 429")), "s"))
+    assert result.verdict is None and result.llm_calls == 1
+
+
+def agent_run(entries, output, *replies, model="scripted", provider="nim"):
+    client = ScriptedLLM(*replies)
+    return asyncio.run(
+        run(
+            entries,
+            "agent",
+            output,
+            client=client,
+            provider=provider,
+            model=model,
+            servers=INVESTIGATE,
+        )
+    )
+
+
+def test_resume_retries_failed_rows_and_records_the_settings(tmp_path):
+    output = tmp_path / "agent.jsonl"
+    entries = [DATASET["e013"], DATASET["e014"]]
+    first = agent_run(
+        entries, output, ProbeError("HTTP 429"), answer("e014", "suspicious", "notify")
+    )
+    assert [r.verdict is None for r in first] == [True, False]
+    assert (first[1].provider, first[1].model, first[1].case) == (
+        "nim",
+        "scripted",
+        case_hash(DATASET["e014"]),
+    )
+    again = agent_run(entries, output, answer("e013", "true_positive", "notify"))
+    assert [r.id for r in again] == ["e013"]  # e014 kept, the failed e013 retried
+    rows = load_results(output)
+    assert sorted(r.id for r in rows) == ["e013", "e014"] and all(r.verdict for r in rows)
+
+
+def test_resume_reruns_a_changed_dataset_line(tmp_path):
+    output = tmp_path / "agent.jsonl"
+    agent_run([DATASET["e014"]], output, answer("e014", "suspicious", "notify"))
+    edited = json.loads(json.dumps(DATASET["e014"]))
+    edited["alert"]["description"] += " (edited)"
+    again = agent_run([edited], output, answer("e014", "true_positive", "notify"))
+    assert len(again) == 1 and len(load_results(output)) == 1
+
+
+@pytest.mark.parametrize(
+    ("model", "provider"), [("other-model", "nim"), ("scripted", "openrouter")]
+)
+def test_resume_refuses_another_model_or_provider(tmp_path, model, provider):
+    output = tmp_path / "agent.jsonl"
+    agent_run([DATASET["e014"]], output, answer("e014", "suspicious", "notify"))
+    with pytest.raises(ValueError, match="--fresh"):
+        agent_run([DATASET["e014"]], output, model=model, provider=provider)
+
+
 def test_rules_run_appends_and_resumes(tmp_path):
     output = tmp_path / "rules-10.jsonl"
     entries = select(DATASET, None, None)
@@ -128,6 +186,8 @@ def test_select_and_names():
     assert len(select(DATASET, None, 4)) == 4
     with pytest.raises(ValueError, match="unknown alert ids: e999"):
         select(DATASET, ["e999"], None)
+    with pytest.raises(ValueError, match="more than once: e001"):
+        select(DATASET, ["e001", "e002", "e001"], None)
     assert run_name("agent", "mistralai/Mistral-Large 4") == "agent-mistralai-mistral-large-4"
     assert run_name("rules-8", None) == "rules-8"
 

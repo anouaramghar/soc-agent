@@ -35,9 +35,10 @@ def test_scanner_is_never_blocked():
     assert "allow-list" in verdict.reason
 
 
-def test_alert_without_source_ip_can_still_be_flagged():
+def test_alert_without_source_ip_is_notified_not_blocked():
     verdict = classify(alert(12, srcip=None), 10)
-    assert verdict.action == Action.BLOCK and verdict.target_ip is None
+    assert verdict.action == Action.NOTIFY and verdict.target_ip is None
+    assert verdict.label == Label.TRUE_POSITIVE
 
 
 def test_scores_on_the_dataset_show_the_threshold_trade_off():
@@ -55,9 +56,12 @@ def test_scores_on_the_dataset_show_the_threshold_trade_off():
         ]
         scores[threshold] = score(dataset, results, replaced_ids())["all"]
     # A higher threshold misses more attacks and wrongly blocks less.
-    assert (
-        scores[8]["missed_attacks"] <= scores[10]["missed_attacks"] <= scores[12]["missed_attacks"]
-    )
-    assert scores[8]["false_blocks"] >= scores[10]["false_blocks"] >= scores[12]["false_blocks"]
+    missed = [scores[t]["missed_attacks"] for t in THRESHOLDS]
+    false_blocks = [scores[t]["false_blocks"] for t in THRESHOLDS]
+    assert missed == sorted(missed) and false_blocks == sorted(false_blocks, reverse=True)
+    # The dataset's levels are 3, 5, 6 and 10: 6 is the useful threshold, 8 acts like 10.
+    assert scores[6]["action_acc"] > scores[10]["action_acc"]
+    assert scores[8] == scores[10]
+    assert scores[12]["false_blocks"] == 0 and scores[12]["missed_attacks"] == missed[-1]
     # Even the lowest threshold misses the low-level attacks (e013 root login at level 3).
-    assert scores[8]["missed_attacks"] > 0
+    assert scores[6]["missed_attacks"] > 0
