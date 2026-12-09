@@ -1,4 +1,139 @@
 \chapter{Page d'approbation}
 \label{chap:approbation}
 
-% TODO (T27): page d'approbation (propositions, trace des outils, approuver ou rejeter, rafraîchissement).
+\begingroup
+\setlength{\emergencystretch}{2em}
+
+\section{Accès et sécurité de l'interface}
+
+La page présente à l'opérateur les réponses que l'agent soumet à sa
+décision. Dans le laboratoire, l'opérateur accède à l'API par un tunnel
+SSH qui relie un port local à l'adresse de l'API sur le réseau de gestion
+(chapitre~\ref{chap:lab}). Le routeur de \path{backend/approval.py} expose
+\texttt{GET} \path{/approval} pour la page complète, \texttt{GET} \path{/approval/list}
+pour le fragment rafraîchi et \texttt{POST}
+\path{/approval/{proposal_id}/{decision}} pour la décision
+(\texttt{approve} ou \texttt{reject}).
+
+Les trois routes exigent une authentification HTTP Basic. L'identifiant
+est \texttt{approver} et le mot de passe est lu dans
+\path{SOC_APPROVER_TOKEN}. Le serveur compare le mot de passe en temps
+constant. Il renvoie HTTP~401 si les identifiants sont absents ou
+incorrects, et HTTP~503 si le jeton de configuration est absent, composé
+uniquement d'espaces blancs ou égal à la valeur d'exemple \texttt{change-me}.
+
+Chaque formulaire contient un jeton CSRF signé par HMAC-SHA256 avec le
+secret d'approbation. La signature lie l'identifiant de la proposition,
+la décision et une valeur aléatoire stockée dans le cookie
+\path{soc_approval_csrf}. Ce cookie porte les attributs \texttt{HttpOnly}
+et \texttt{SameSite=Strict}, ainsi que \texttt{Secure} lorsque la requête
+est en HTTPS. À la soumission, le serveur vérifie la signature en temps
+constant à partir du cookie et renvoie HTTP~403 si le cookie ou le jeton
+fait défaut, ou si la signature est invalide.
+
+Les réponses HTML portent un en-tête \texttt{Content-Security-Policy}.
+La politique refuse les ressources par défaut, autorise les styles et les
+scripts intégrés qui portent le nonce \path{page_nonce} généré pour le
+rendu et réserve les requêtes JavaScript et les soumissions de formulaires
+à la même origine. Elle interdit aussi l'intégration de la page dans un
+cadre. Les réponses HTML désactivent aussi le cache
+(\texttt{Cache-Control\string: no-store}), l'envoi du référent
+(\texttt{Referrer-Policy\string: no-referrer}) et la détection automatique
+du type de contenu (\texttt{X-Content-Type-Options\string: nosniff}).
+
+Jinja2 échappe les champs textuels issus des journaux et du modèle. Les
+arguments et résultats de la trace passent par son filtre \texttt{tojson}.
+Les tests de \path{tests/test_approval.py} vérifient que les balises
+présentes dans une description, un nom d'agent, une justification ou un
+résultat d'outil sont affichées comme des données. Ils vérifient aussi
+qu'un identifiant de technique fourni par le modèle ne peut pas devenir
+une URL de script.
+
+\section{Cartes et éléments de décision}
+
+Le gabarit \path{backend/templates/approval.html} inclut
+\path{approval_list.html}, qui rend les compteurs et les cartes des
+propositions en attente correspondant au verdict courant. Les blocages
+pour une même IP cible occupent une seule carte, avec l'alerte la plus
+récente en tête. Les alertes associées sont listées avec leur description,
+leur règle, leur niveau, leur horodatage et un résumé du verdict.
+Chaque notification a sa propre carte.
+
+Pour l'alerte principale, la carte indique la catégorie du verdict, le
+score de confiance exprimé en pourcentage et la justification. Les
+identifiants MITRE ATT\&CK connus deviennent des liens en utilisant les URL
+de \path{data/mitre_subset.json}. Les autres identifiants restent en texte.
+La réponse proposée indique l'action et, pour un blocage, l'IP cible et la
+durée. Le panneau dépliable \path{<details>} présente la trace complète
+de l'investigation principale. Chaque entrée contient le nom de l'outil,
+les indicateurs d'erreur et de réutilisation du cache, l'issue si elle est
+renseignée, ainsi que les arguments et le résultat en JSON.
+
+Le bandeau \emph{Possible prompt injection} apparaît lorsqu'une cible de
+blocage diffère du champ \path{alert.srcip} ou que ce champ est absent.
+Le signalement s'applique aussi aux alertes associées et laisse l'opérateur
+apprécier l'écart. Lorsqu'un blocage déjà confirmé est encore considéré
+comme actif (chapitre~\ref{chap:executeur}), la carte affiche le message
+\emph{Target IP already blocked until HH\string:MM UTC}. Elle masque alors
+\texttt{Approve} et conserve \texttt{Reject}.
+
+\section{Décision et retour à l'opérateur}
+
+Les boutons \texttt{Approve} et \texttt{Reject} soumettent le jeton CSRF
+et le champ \texttt{group}, qui contient les identifiants affichés dans
+la carte, séparés par des virgules. Pour un blocage soumis depuis la
+page, la transaction SQLite de \path{shared/db.py} vérifie que le groupe
+est toujours identique et que la proposition attend encore une décision.
+Lors d'une approbation, elle vérifie aussi que la proposition est toujours
+en tête de carte et que l'IP ne fait pas déjà l'objet d'un blocage actif.
+
+Le tableau~\ref{tab:approbation-retours} résume les principaux retours
+après une soumission authentifiée. En cas d'échec de l'exécution, la
+réponse distingue la décision humaine déjà enregistrée du résultat de
+l'appel à l'exécuteur, dont le rôle est détaillé au
+chapitre~\ref{chap:executeur}.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabular}{@{}l p{0.75\textwidth}@{}}
+    \toprule
+    Code HTTP & Retour à l'opérateur \\
+    \midrule
+    \texttt{200} & La page confirme le rejet, l'enregistrement d'une
+      approbation de notification ou l'acceptation du blocage par Wazuh. \\
+    \texttt{409} & La page affiche la file actualisée si le groupe a changé,
+      si un autre onglet a tranché ou si le blocage est déjà actif. \\
+    \texttt{422} & La page indique que l'exécuteur a refusé le blocage et
+      présente le motif. \\
+    \texttt{502} & La page indique que l'exécuteur n'a pas pu confirmer le
+      blocage à la suite d'une erreur inattendue. \\
+    \texttt{503} & Si SQLite est occupée ou verrouillée, la réponse
+      d'erreur invite à réessayer. Ce retour peut aussi survenir en
+      consultant la page ou son fragment. \\
+    \bottomrule
+  \end{tabular}
+  \caption{Principaux retours HTTP lors de la revue d'une proposition.}
+  \label{tab:approbation-retours}
+\end{table}
+
+\section{Rafraîchissement pendant la revue}
+
+Le script de la page interroge \path{/approval/list} cinq secondes après
+le chargement, puis programme le passage suivant cinq secondes après
+chaque tentative. Il suspend les requêtes lorsque l'onglet est masqué.
+Un délai de quatre secondes borne chaque requête. Lorsqu'un fragment
+valide arrive, le script met à jour les trois compteurs \texttt{pending}
+(cartes en attente), \texttt{queued} (alertes en file) et
+\emph{being investigated} (alertes en cours d'investigation).
+
+Le script vérifie ensuite si la liste contient l'élément qui a le focus,
+par exemple un bouton, ou si une trace est dépliée. Dans ces deux cas il
+conserve les cartes affichées pour laisser l'opérateur poursuivre sa
+lecture ou sa saisie. La vérification intervient après la réponse pour
+tenir compte d'une interaction pendant la requête. Hors de ces cas, le
+script remplace les cartes seulement si leur contenu a changé. En cas
+d'échec du rafraîchissement, les contrôles affichés restent disponibles
+jusqu'au passage suivant.
+
+\endgroup
