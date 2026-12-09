@@ -8,6 +8,8 @@ app_url=http://target/
 attacker_ip=172.30.0.66
 timeout_s=60
 ar_command=firewall-drop${timeout_s}
+# Same convention as scripts/lab_check.sh: DOCKER="sudo docker" works too.
+read -r -a docker_cmd <<< "${DOCKER:-docker}"
 
 fail() {
   printf 'FAIL  %s\n' "$*" >&2
@@ -15,7 +17,7 @@ fail() {
 }
 
 http_status() {
-  docker exec "$1" curl -q --noproxy '*' -sSI -m 5 -o /dev/null -w '%{http_code}' "$app_url"
+  "${docker_cmd[@]}" exec "$1" curl -q --noproxy '*' -sSI -m 5 -o /dev/null -w '%{http_code}' "$app_url"
 }
 
 expect_http_200() {
@@ -26,7 +28,7 @@ expect_http_200() {
 }
 
 drop_rules() {
-  docker exec target iptables -w 5 -L -n | awk -v ip="$attacker_ip" '
+  "${docker_cmd[@]}" exec target iptables -w 5 -L -n | awk -v ip="$attacker_ip" '
     $1 == "Chain" { chain = $2 }
     $1 == "DROP" && ($4 == ip || $4 == ip "/32") { print chain ": " $0 }
   '

@@ -293,3 +293,14 @@ def test_uncertain_dispatch_is_audited_without_an_expiry_write(database, lab):
     audit = json.loads(db.list_audit(database)[-1].details)
     assert audit["command"] == "firewall-drop60"
     assert "sensitive response text" not in audit["reason"]
+
+
+def test_executor_live_test_honors_docker_env(monkeypatch):
+    from scripts.executor_live_test import docker_cmd
+
+    monkeypatch.delenv("DOCKER", raising=False)
+    assert docker_cmd() == ["docker"]
+    monkeypatch.setenv("DOCKER", "")
+    assert docker_cmd() == ["docker"]
+    monkeypatch.setenv("DOCKER", "sudo docker")
+    assert docker_cmd() == ["sudo", "docker"]

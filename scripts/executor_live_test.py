@@ -2,6 +2,7 @@
 
 import json
 import os
+import shlex
 import subprocess
 import sys
 from contextlib import closing
@@ -17,9 +18,14 @@ from shared.schemas import Action, NormalizedAlert, Proposal, ProposalStatus
 ATTACKER_IP = "172.30.0.66"
 
 
+def docker_cmd() -> list[str]:
+    """Return the Docker CLI command; DOCKER='sudo docker' works too."""
+    return shlex.split(os.environ.get("DOCKER") or "docker")
+
+
 def drop_rules() -> list[str]:
     rules = subprocess.check_output(
-        ["docker", "exec", "target", "iptables", "-w", "5", "-S"], text=True, timeout=10
+        [*docker_cmd(), "exec", "target", "iptables", "-w", "5", "-S"], text=True, timeout=10
     )
     return [
         rule
@@ -31,7 +37,7 @@ def drop_rules() -> list[str]:
 def expect_probe(container: str, exit_code: int, status_code: str, phase: str) -> None:
     result = subprocess.run(
         [
-            "docker",
+            *docker_cmd(),
             "exec",
             container,
             "curl",
@@ -92,7 +98,7 @@ def main(duration_minutes: int = 1) -> None:
 
     agent_id = subprocess.check_output(
         [
-            "docker",
+            *docker_cmd(),
             "exec",
             "target",
             "awk",

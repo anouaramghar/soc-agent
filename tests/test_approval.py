@@ -564,3 +564,33 @@ def test_reject_refuses_a_group_that_changed_since_render(client, database, disp
     assert response.status_code == 409
     with closing(db.connect(database)) as conn:
         assert len(db.list_reviewable_proposals(conn)) >= 1
+
+
+def test_whitespace_approver_token_disables_the_page(database, monkeypatch):
+    monkeypatch.setenv("SOC_APPROVER_TOKEN", "   \t")
+    client = TestClient(create_app(database, "webhook-test-secret"))
+    response = client.get("/approval", auth=("approver", "   \t"))
+    assert response.status_code == 503
+
+
+def test_busy_database_returns_503_on_approval_endpoints(database, monkeypatch):
+    monkeypatch.setenv("SOC_APPROVER_TOKEN", AUTH[1])
+    app = create_app(database, "webhook-test-secret", db_timeout=0.05)
+    client = TestClient(app)
+    proposal_id = queue(database)
+    token = form_token(client.get("/approval", auth=AUTH).text, proposal_id, "reject")
+
+    lock = sqlite3.connect(database)
+    lock.execute("BEGIN EXCLUSIVE")
+    try:
+        assert client.get("/approval", auth=AUTH).status_code == 503
+        assert client.get("/approval/list", auth=AUTH).status_code == 503
+        response = client.post(
+            f"/approval/{proposal_id}/reject",
+            auth=AUTH,
+            data={"csrf_token": token, "group": str(proposal_id)},
+        )
+        assert response.status_code == 503
+    finally:
+        lock.rollback()
+        lock.close()
