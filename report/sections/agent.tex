@@ -1,4 +1,187 @@
 \chapter{Agent IA et serveurs MCP}
 \label{chap:agent}
 
-% TODO (T27): boucle d'agent écrite à la main, les deux serveurs MCP (soc-investigate et soc-respond), schémas JSON des verdicts.
+\begingroup
+\setlength{\emergencystretch}{2em}
+
+\section{Boucle d'investigation}
+
+Après la détection par Wazuh (chapitre~\ref{chap:lab}), l'agent examine une
+alerte normalisée, complète son analyse à l'aide d'outils et rend un verdict.
+La boucle de \path{agent/loop.py} est écrite directement en Python, sans
+cadriciel d'orchestration tel que LangChain. Ce choix donne au projet la
+maîtrise du budget d'appels, du format transmis au modèle, de la mise en
+cache et des conditions d'acceptation du verdict.
+
+\path{investigate(...)} crée une base SQLite temporaire par investigation et
+y inscrit l'alerte. Par défaut, \path{agent/tools.py} lance les deux serveurs
+MCP dans des sous-processus et communique avec eux sur leurs flux d'entrée
+et de sortie standard (\texttt{stdio}). Le client recueille les schémas
+d'entrée des outils, en retire le champ \texttt{\$schema} et les convertit
+au format d'appel de fonctions du modèle.
+
+La boucle envoie au modèle l'alerte et le schéma de \texttt{Verdict}. Le
+modèle peut demander plusieurs appels dans une même réponse. La boucle
+valide la structure de tout le lot avant d'en traiter les appels dans
+l'ordre. \path{MAX_TOOL_STEPS} fixe un budget de quatre appels d'outils
+par investigation, propositions comprises. Les appels au-delà de cette
+limite figurent dans la trace avec l'issue \path{budget_rejected}. Un cache
+en mémoire, propre à l'investigation, réutilise le résultat d'un appel
+identique d'après le nom de l'outil et ses arguments JSON triés. Un résultat
+réutilisé consomme également une étape et apparaît comme tel dans la trace.
+
+Si le modèle répond sans demander d'outil, la boucle valide cette réponse
+comme verdict. Lorsque le budget est épuisé, elle demande explicitement le
+verdict dans une requête sans outils. Le client ajoute \texttt{tools}
+uniquement dans les requêtes qui proposent des outils et n'envoie jamais
+\path{response_format}. La boucle valide le JSON final en mode strict
+avec Pydantic, puis vérifie sa cohérence avec l'alerte et les propositions
+de l'investigation. Un lot d'appels mal formé ou un verdict invalide
+déclenche une seule tentative de réparation, sans outils, accompagnée du
+détail de l'erreur. Si la réparation échoue, l'investigation se termine en
+erreur.
+
+\section{Client de modèle et rejeu}
+
+\path{agent/llm.py} utilise les interfaces de complétion compatibles OpenAI
+d'OpenRouter et de NVIDIA NIM. Le cache des complétions réside par défaut
+dans \path{cache/agent} en local et dans \path{/data/agent-cache} dans le
+conteneur. Chaque fichier est indexé par le condensat SHA-256 de l'URL du
+fournisseur et du corps JSON de la requête, sérialisés avec les clés triées.
+Une requête identique retrouve ainsi la réponse en cache sans appel au
+fournisseur.
+
+Lors de l'envoi d'un résultat de proposition au modèle, la boucle retire
+les champs volatils \texttt{id}, \path{created_at} et \path{expires_at}.
+Ces champs restent dans la trace des outils. Leur retrait des messages
+évite qu'un nouvel identifiant ou horodatage invalide le cache lors d'un
+rejeu à données identiques. Après chaque complétion, le client expose le
+nombre de jetons lorsque le fournisseur le communique (\path{last_usage}),
+le temps écoulé (\path{last_latency_s}) et l'indicateur de lecture du cache
+(\path{last_cache_hit}).
+
+\section{Outils et séparation des responsabilités}
+
+Les deux serveurs appliquent le principe du moindre privilège à l'interface
+exposée au modèle. \texttt{soc-investigate} consulte les données en lecture
+seule. \texttt{soc-respond} peut enregistrer des propositions en attente
+d'une décision humaine. Aucun de leurs outils n'appelle Wazuh.
+Le tableau~\ref{tab:agent-outils} reprend leurs signatures.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabular}{@{}l l p{0.20\textwidth} p{0.32\textwidth}@{}}
+    \toprule
+    Serveur & Outil & Paramètres & Effet \\
+    \midrule
+    \texttt{soc-investigate} & \path{lookup_ip} & \texttt{ip}
+      & \raggedright Consulte la réputation locale d'une adresse. \tabularnewline
+    \texttt{soc-investigate} & \path{search_mitre} &
+      \raggedright \texttt{query}, \texttt{k} (5 par défaut)
+      & \raggedright Classe les techniques ATT\&CK par pertinence. \tabularnewline
+    \texttt{soc-investigate} & \path{host_history} & \texttt{host}, \texttt{before}
+      & \raggedright Lit les alertes antérieures de la même source. \tabularnewline
+    \texttt{soc-respond} & \path{propose_block_ip} &
+      \raggedright \path{alert_id}, \texttt{ip}, \path{duration_minutes}
+      & \raggedright Enregistre une proposition de blocage. \tabularnewline
+    \texttt{soc-respond} & \path{propose_notify} & \path{alert_id}
+      & \raggedright Enregistre une proposition de notification. \tabularnewline
+    \bottomrule
+  \end{tabular}
+  \caption{Outils exposés par les deux serveurs MCP.}
+  \label{tab:agent-outils}
+\end{table}
+
+Le module \path{mcp_servers/soc_investigate.py} expose trois outils.
+\path{lookup_ip} renvoie la réputation \texttt{unknown} pour toute adresse
+absente de \path{data/threat_intel.json}. Le plan prévoyait une option
+\path{USE_ABUSEIPDB} pour la démonstration. L'outil consulte exclusivement
+le fichier local.
+
+\path{search_mitre} applique BM25 aux identifiants actuels et remplacés,
+aux noms, aux descriptions et aux tactiques du corpus. Le script
+\path{scripts/build_mitre_subset.py} construit \path{data/mitre_subset.json}
+à partir d'une version fixée d'ATT\&CK Enterprise (20.1). La recherche
+lexicale sur ces 92~techniques évite de charger un modèle de plongements
+vectoriels en mémoire.
+
+\path{host_history} ouvre la base d'alertes SQLite en lecture seule et
+renvoie au plus dix alertes pour l'adresse source demandée, de la plus
+récente à la plus ancienne. La boucle impose à \texttt{before} l'horodatage
+de l'alerte courante. Le serveur compare les horodatages en UTC et exclut
+ceux égaux ou postérieurs à cette borne. L'évaluation peut ainsi rejouer
+une alerte sans inclure d'événements futurs dans l'historique.
+
+\path{mcp_servers/soc_respond.py} inscrit uniquement des propositions
+\texttt{PENDING} rattachées à une alerte existante. Pour un blocage,
+l'outil exige une adresse IPv4 et une durée entière de 1 ou 5~minutes.
+Il refuse les adresses de boucle locale et celles de
+\path{PROTECTED_LAB_IPS}, détaillées au chapitre~\ref{chap:executeur}.
+\path{propose_notify} reçoit uniquement l'identifiant de l'alerte.
+La justification de la notification provient du verdict enregistré.
+
+\section{Contrats de données et publication du verdict}
+
+Le ticket T07 a fixé les contrats d'échange à la fin du deuxième jour.
+\path{shared/schemas.py} définit les modèles Pydantic et
+\path{shared/interfaces.py} fixe les signatures Python des outils et de
+l'exécuteur. \texttt{NormalizedAlert} fournit les données de l'alerte
+à l'agent. \texttt{Verdict} consigne sa qualification et sa recommandation
+(tableau~\ref{tab:agent-verdict}). \texttt{Proposal} représente la réponse
+soumise à décision, avec sa référence à l'alerte, son état et, pour un
+blocage, sa cible et sa durée. \texttt{AuditEntry} enregistre l'horodatage,
+l'acteur, l'événement et ses détails.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabular}{@{}l p{0.72\textwidth}@{}}
+    \toprule
+    Champ & Règle \\
+    \midrule
+    \path{alert_id} & Identifiant de l'alerte en cours. \\
+    \texttt{label} & \path{true_positive}, \path{false_positive} ou
+      \texttt{suspicious}. \\
+    \texttt{confidence} & Score de confiance dans l'intervalle $[0, 1]$. \\
+    \texttt{reason} & Justification textuelle du verdict. \\
+    \path{mitre_techniques} & Liste d'identifiants ATT\&CK, vide par défaut. \\
+    \texttt{action} & \texttt{block}, \texttt{notify} ou \texttt{ignore}. \\
+    \path{target_ip} & IPv4 réservée à \texttt{block}. Le schéma accepte
+      une valeur absente ou nulle. La boucle renseigne la cible dans le
+      verdict final de blocage. \\
+    \bottomrule
+  \end{tabular}
+  \caption{Champs de \texttt{Verdict}. Le schéma rejette les champs inconnus.}
+  \label{tab:agent-verdict}
+\end{table}
+
+\path{SOC_PROPOSAL_DB_PATH} indique au serveur de réponse où écrire les
+propositions provisoires. Pour un verdict \texttt{block}, la boucle exige
+une proposition de blocage réussie pour l'alerte courante. Si le modèle
+fournit une cible, celle-ci doit correspondre à l'une des propositions
+réussies de l'investigation. Sinon, la boucle reprend la cible de la
+dernière proposition de blocage réussie. Pour \texttt{notify}, elle retient
+la dernière proposition de notification réussie si elle existe.
+
+À la fin de l'investigation, \path{db.publish_investigation} publie dans
+une même transaction le verdict disponible, les propositions du traitement
+et leurs événements d'audit. Seule la proposition retenue garde le statut
+\texttt{PENDING}. Les autres sont enregistrées comme \texttt{REJECTED},
+y compris toutes celles du traitement en cas d'échec du verdict. Lorsqu'une
+proposition est retenue, l'événement \path{proposal_tool_trace} lui associe
+la trace complète de l'investigation, avec les identifiants définitifs des
+propositions. La page de revue affiche cette trace
+(chapitre~\ref{chap:approbation}).
+
+\section{Limite face aux injections de prompt}
+
+La boucle transmet l'alerte dans un bloc JSON délimité et échappe les
+chevrons à l'intérieur du bloc. La consigne système demande au modèle de
+traiter les champs de l'alerte et les résultats des outils comme des
+données non fiables. Le contenu d'un journal peut néanmoins
+influencer le verdict ou conduire à une proposition visant une autre IP
+que la source de l'alerte. Les essais d'injection et le durcissement sont
+abordés au chapitre~\ref{chap:redteam}.
+
+\endgroup
