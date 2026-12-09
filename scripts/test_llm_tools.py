@@ -136,7 +136,11 @@ def nim_models(key: str) -> list[str]:
 
 
 def chat(url: str, key: str, body: dict) -> dict:
-    response = api_request(f"{url}/chat/completions", key, body)
+    return assistant_message(api_request(f"{url}/chat/completions", key, body))
+
+
+def assistant_message(response: dict) -> dict:
+    """The assistant message of a chat completion response, checked."""
     try:
         choice = response["choices"][0]
         message = choice["message"]
