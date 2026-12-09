@@ -1,4 +1,164 @@
 \chapter{Exécuteur et approbation humaine}
 \label{chap:executeur}
 
-% TODO (T26): exécuteur isolé, allow-list, blocage temporisé par Active Response Wazuh, journal d'audit, principe de l'approbation humaine.
+\begingroup
+\setlength{\emergencystretch}{2em}
+
+\section{Séparation des privilèges}
+
+Un blocage modifie le pare-feu de la machine surveillée et peut interrompre
+un accès légitime lorsque le triage produit un faux positif. Des données
+contrôlées par une source externe, comme une chaîne présente dans un journal
+HTTP, peuvent également contenir une injection d'instructions destinée à
+faire proposer au modèle un blocage injustifié. Pour limiter les effets de
+ces erreurs, les outils MCP exposés à l'agent lui donnent uniquement le
+pouvoir de proposer une réponse. L'investigation et ces outils sont détaillés
+au chapitre~\ref{chap:agent}.
+
+Dans le parcours normal du laboratoire, l'agent crée une proposition
+\texttt{PENDING}. Le service d'approbation enregistre ensuite la décision
+humaine dans SQLite. Seul le chemin d'approbation d'une proposition de
+blocage appelle \path{execute_block(proposal_id)}. L'exécuteur recharge la
+proposition depuis la base et exige le statut \texttt{APPROVED} avant
+d'accéder à l'API Wazuh. Son accès au pare-feu passe par cette API, sans
+montage du socket Docker dans le conteneur \texttt{api}. L'interface de
+revue est présentée au chapitre~\ref{chap:approbation}.
+
+\section{Cycle de vie et garde-fous}
+
+Les trois états du tableau~\ref{tab:executeur-statuts} viennent de
+\texttt{ProposalStatus} dans \path{shared/schemas.py}. Une action
+\texttt{ignore} ne crée aucune proposition. L'approbation d'une action
+\texttt{notify} est consignée dans le journal d'audit, sans déclencher
+de blocage.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabular}{@{}l p{0.73\textwidth}@{}}
+    \toprule
+    Statut & Signification \\
+    \midrule
+    \texttt{PENDING} & Statut initial. La proposition attend une décision si
+      elle correspond à la réponse retenue pour le verdict courant. \\
+    \texttt{APPROVED} & Proposition approuvée. Pour un blocage, la décision
+      autorise une tentative d'envoi à Wazuh. \\
+    \texttt{REJECTED} & Proposition rejetée lors de la revue ou écartée au
+      profit d'une autre proposition approuvée pour la même IP. \\
+    \bottomrule
+  \end{tabular}
+  \caption{États d'une proposition dans SQLite.}
+  \label{tab:executeur-statuts}
+\end{table}
+
+Les propositions en attente restent soumises à la revue tant qu'elles
+correspondent au verdict courant, sans échéance temporelle. Le champ nullable
+\path{expires_at} est conservé pour lire les anciennes lignes. Pour un
+blocage envoyé avec succès, \path{shared/db.py} calcule une échéance
+indicative à partir de l'horodatage de l'événement \path{block_succeeded}
+et de la durée approuvée. Jusqu'à cette échéance, le parcours de revue
+refuse une nouvelle approbation de blocage pour la même IP. Wazuh gère
+la levée effective de la règle de pare-feu.
+
+\path{backend/approval.py} regroupe les propositions de blocage
+examinables sous une seule carte par adresse cible. La proposition liée
+à l'alerte la plus récente est présentée en premier, avec les alertes
+associées. Lors de la décision, une transaction SQLite vérifie que le
+groupe affiché correspond encore au groupe courant. Si la composition du
+groupe a changé entre l'affichage et la soumission, il faut le revoir.
+Un rejet concerne tout le groupe. Une approbation valide la proposition
+principale et marque les autres \texttt{REJECTED}, avec le motif du
+remplacement dans l'audit. La transaction empêche deux décisions
+concurrentes de traiter la même proposition comme encore en attente.
+
+Les contrôles sont répétés lors de l'exécution. La proposition doit être
+liée à une alerte connue et contenir une adresse IPv4 individuelle, validée
+par le schéma, et une durée entière de 1 ou 5~minutes. Une durée ancienne
+hors de cet ensemble exige une nouvelle proposition. La liste d'adresses
+protégées (\emph{allow-list}), définie dans \path{mcp_servers/soc_respond.py}
+et partagée avec l'exécuteur, englobe le réseau IPv4 de boucle locale
+(\texttt{127.0.0.0/8}) via le contrôle \texttt{is\_loopback}. Elle protège
+aussi les adresses individuelles suivantes.
+
+\begin{itemize}
+  \item La passerelle du pont de trafic (\texttt{172.30.0.1}), le
+        gestionnaire Wazuh (\texttt{172.30.0.10}) et la cible
+        (\texttt{172.30.0.20}) sur ce même pont.
+  \item L'adresse du service \texttt{api} sur le pont de gestion
+        (\texttt{172.30.1.30}) et son ancienne adresse (\texttt{172.30.0.30}).
+  \item Le scanner interne légitime du jeu d'évaluation
+        (\texttt{172.30.0.40}) et le conteneur \texttt{user}
+        (\texttt{172.30.0.50}).
+\end{itemize}
+
+Même en présence d'une approbation, une adresse protégée est refusée avant
+tout appel à Wazuh. L'exécuteur vérifie ensuite que l'alerte contient un
+identifiant d'agent géré et que l'agent est actif dans Wazuh avec le nom
+enregistré dans l'alerte. L'opérateur conserve ainsi le contrôle de la
+décision et l'exécuteur applique des restrictions indépendantes du verdict.
+
+\section{Blocage temporisé par Wazuh Active Response}
+
+Le client de \path{executor/wazuh.py} utilise HTTPS. Il obtient un JWT
+par authentification du compte d'API auprès de
+\path{POST /security/user/authenticate}, conserve le jeton en mémoire et
+le renouvelle si une requête reçoit un retour HTTP~401. Après vérification
+de l'agent, il appelle \path{PUT /active-response} en sélectionnant cet
+agent seul avec le paramètre \path{agents_list}. Le corps de la requête
+porte le nom de la commande et l'adresse à bloquer dans
+\path{alert.data.srcip}.
+
+Dans \path{lab/wazuh/ossec.conf}, l'exécutable \texttt{firewall-drop} est
+enregistré avec deux valeurs de \verb|<timeout>|. La commande
+\texttt{firewall-drop60} dure une minute et \texttt{firewall-drop300} dure
+cinq minutes. Ces entrées sont utilisées sur demande de l'API et ne sont
+rattachées à aucune règle de détection. Le recours à une commande nommée
+permet à Wazuh d'ajouter la règle puis de la supprimer à l'échéance. La
+forme directe \texttt{!firewall-drop} a été écartée car elle ne programme
+aucun déblocage automatique, comme l'expliquent le plan et les notes du
+laboratoire dans \path{planning/PLAN.md} et \path{lab/ACTIVE_RESPONSE.md}.
+
+Chaque appel HTTP utilise un délai d'attente de dix secondes. Le client
+signale les erreurs réseau, les refus HTTP et les réponses invalides. Il
+valide l'envoi seulement si Wazuh renvoie un résultat sans erreur, avec
+l'identifiant exact de l'agent demandé et aucun échec. Cette réponse
+confirme la transmission de la commande. L'installation de la règle est
+vérifiée séparément sur \texttt{target}, dans \texttt{iptables}. Une
+erreur d'envoi est signalée au service d'approbation. La décision humaine
+reste enregistrée, et aucune fenêtre de blocage n'est déduite d'un envoi
+dont le succès n'a pas été confirmé.
+
+\section{Traçabilité et validation}
+
+La table SQLite \texttt{audit}, définie dans \path{shared/db.py}, associe
+à chaque événement un horodatage, un acteur, un type d'événement et des
+détails. Une décision enregistrée et son événement \path{proposal_approved}
+ou \path{proposal_rejected} sont validés dans la même transaction,
+avec \texttt{approver} comme acteur. Pour l'acteur \texttt{executor},
+l'événement \path{block_attempt} précède \path{block_succeeded} ou
+\path{block_failed}. Les détails identifient la proposition et, selon l'étape
+atteinte, la cible, l'identifiant de l'agent, la commande et le motif d'un
+refus ou d'une erreur. L'audit permet de relier la décision à l'issue de
+l'envoi, même lorsque la proposition approuvée n'a pas pu être exécutée.
+
+Deux scripts vérifient le blocage sur un laboratoire en fonctionnement.
+Avec \texttt{make block-test}, le script \path{scripts/manual_block_test.sh}
+teste directement un blocage de 60~secondes auprès de l'API Wazuh.
+Avec \texttt{make executor-test}, \path{scripts/executor_live_test.py}
+crée une proposition approuvée dans une base temporaire et vérifie les
+événements d'audit de l'exécuteur. Les deux tests observent l'ajout et le
+retrait des règles \texttt{DROP} sur la cible, l'interruption de l'accès
+HTTP depuis \texttt{attacker}, le maintien de
+l'accès depuis \texttt{user} et le retour à HTTP~200 après expiration.
+Lors de l'essai de bout en bout documenté dans \path{docs/LIVE_CHAIN.md},
+l'accès depuis \texttt{attacker} a été rétabli environ 5~min~05~s après
+un blocage configuré pour cinq minutes.
+
+Les tests automatisés de \path{tests/test_approval.py} couvrent notamment
+les décisions concurrentes, le regroupement des propositions et la fin de
+la fenêtre de blocage. Ceux de \path{tests/test_executor.py} vérifient, avec
+des réponses Wazuh simulées, le refus des cibles protégées et des agents
+non gérés, le renouvellement du JWT, la sélection de la commande temporisée
+et l'audit des envois refusés ou incertains.
+
+\endgroup
