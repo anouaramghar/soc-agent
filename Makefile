@@ -41,3 +41,11 @@ block-test: ## verify the Wazuh API blocks the lab attacker and unblocks it afte
 
 executor-test: ## verify the executor blocks the lab attacker for 1 minute using Wazuh's timer
 > uv run $(LAB_ENV) python -m scripts.executor_live_test
+
+ATTACKS := sqli ffuf hydra benign ambiguous
+.PHONY: $(addprefix attack-,$(ATTACKS))
+
+# make attack-<name> runs attacks/run_<name>.sh (see attacks/README.md).
+# Use DOCKER="sudo docker" if your user is not in the docker group.
+$(addprefix attack-,$(ATTACKS)): attack-%:
+> attacks/run_$*.sh

@@ -13,11 +13,19 @@ cache/
 *.sqlite
 *.db
 
-# LaTeX build files
-report/*.aux
-report/*.log
-report/*.out
-report/*.toc
+# LaTeX build files (latexmk -pdf in report/); the PDF is built, never committed
+report/**/*.aux
+report/**/*.log
+report/**/*.out
+report/**/*.toc
+report/**/*.lof
+report/**/*.lot
+report/**/*.bbl
+report/**/*.blg
+report/**/*.fls
+report/**/*.fdb_latexmk
+report/**/*.synctex.gz
+report/**/*.pdf
 
 # editor / OS
 .vscode/

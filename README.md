@@ -64,7 +64,7 @@ Open `http://127.0.0.1:8081/approval` and sign in as `approver` with `SOC_APPROV
 
 ## How we work
 
-1. Take a ticket from the [issues](https://github.com/anouaramghar/soc-agent/issues) whose **Needs** are closed, and assign yourself. One ticket at a time.
+1. **No assignee, no work.** Pick a ticket from the [free issues](https://github.com/anouaramghar/soc-agent/issues?q=is%3Aopen+no%3Aassignee) whose **Needs** are closed, and assign yourself *before* you start (`gh issue edit N --add-assignee @me`). If it already has an assignee, someone is on it: pick another. One ticket at a time.
 2. `git switch main && git pull && git switch -c tXX-short-name`
 3. Commit with `TXX: what changed`, push, open a pull request with `Closes #N`.
 4. CI (lint + tests) must pass. Anouar reviews and squash-merges every PR. Nobody pushes to `main` directly (it's protected).
