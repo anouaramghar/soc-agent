@@ -211,3 +211,27 @@ def test_hybrid_asks_the_agent_only_in_the_middle_band():
     assert (low.route, low.verdict.action, low.llm_calls) == ("rules-ignore", "ignore", 0)
     scanner = asyncio.run(run_hybrid(DATASET["e008"], quiet, "scripted", INVESTIGATE))
     assert (scanner.route, scanner.verdict.action) == ("allow-list", "ignore")
+
+
+def test_hybrid_run_resumes_when_the_rules_decided_some_alerts(tmp_path):
+    # e013 is settled by the rules, e014 goes to the agent and fails once.
+    output = tmp_path / "hybrid.jsonl"
+    entries = [DATASET["e013"], DATASET["e014"]]
+
+    def hybrid_run(*replies):
+        return asyncio.run(
+            run(
+                entries,
+                "hybrid",
+                output,
+                client=ScriptedLLM(*replies),
+                provider="nim",
+                model="scripted",
+                servers=INVESTIGATE,
+            )
+        )
+
+    first = hybrid_run(ProbeError("HTTP 429"))
+    assert [r.model for r in first] == ["scripted", "scripted"]
+    again = hybrid_run(answer("e014", "suspicious", "notify"))
+    assert [r.id for r in again] == ["e014"]

@@ -145,7 +145,8 @@ async def run_hybrid(
         start = perf_counter()
         result = Result(id=entry["id"], system="hybrid", verdict=rules_verdict(alert))
         result.latency_s = round(perf_counter() - start, 4)
-    result.system, result.route = "hybrid", decided_by
+    # Rules-decided rows carry the run's model too, or resume refuses the file.
+    result.system, result.route, result.model = "hybrid", decided_by, model
     return result
 
 
