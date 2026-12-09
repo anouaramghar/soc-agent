@@ -38,6 +38,8 @@ attacker / user ─▶ target (nginx + sshd + Wazuh agent + iptables)
 
 ## Setup
 
+Prerequisites: Git, [uv](https://docs.astral.sh/uv/getting-started/installation/) (it installs Python 3.12+ itself if needed), GNU `make`, and Docker for the lab. The code targets Linux (the lab VPS and CI run Ubuntu); macOS works for development.
+
 ```bash
 git clone https://github.com/anouaramghar/soc-agent.git
 cd soc-agent
@@ -48,6 +50,8 @@ make check-keys             # each key gets one real call; the keys are never pr
 make lint
 make test
 ```
+
+On Windows, use WSL 2 (Ubuntu) and run the commands above there. Native Windows is not supported: there is no `make` (run the `uv run ...` commands from the [`Makefile`](Makefile) instead), `make test` stops at collection because `executor/` locks its SQLite file with `fcntl` (Unix only), and the lab's shell scripts must keep LF line endings to run inside the containers.
 
 ## Docker lab
 

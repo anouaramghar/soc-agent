@@ -25,3 +25,13 @@ jobs:
           WAZUH_API_PASSWORD: validation-only
           WAZUH_ENROLLMENT_PASSWORD: validation-only
         run: docker compose -f lab/docker-compose.yml config -q
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # full history: gitleaks scans every commit, not just the last one
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

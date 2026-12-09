@@ -2,8 +2,9 @@
 
     make check-keys
 
-Exits non-zero if a required key fails. AbuseIPDB is checked only when its key is set,
-and each check spends one of its 1,000 free daily lookups.
+Exits non-zero if a required key fails. Only the key of SOC_LLM_PROVIDER (default
+openrouter) is required; the other LLM key is checked only when it is set. AbuseIPDB is
+checked only when its key is set, and each check spends one of its 1,000 free daily lookups.
 """
 
 import json
@@ -20,7 +21,7 @@ PLACEHOLDER = "your-"
 def load_env() -> dict[str, str]:
     env = {}
     if ENV_FILE.exists():
-        for line in ENV_FILE.read_text().splitlines():
+        for line in ENV_FILE.read_text(encoding="utf-8").splitlines():
             if "=" in line and not line.lstrip().startswith("#"):
                 name, value = line.split("=", 1)
                 env[name.strip()] = value.strip().strip("\"'")
@@ -78,17 +79,24 @@ def check_abuseipdb(key: str) -> tuple[bool, str]:
     return status == 200, f"HTTP {status}"
 
 
+# SOC_LLM_PROVIDER value -> the key it needs (same names as agent.llm.PROVIDERS).
+LLM_KEYS = {"openrouter": "OPENROUTER_API_KEY", "nim": "NVIDIA_NIM_API_KEY"}
 CHECKS = [
-    ("OPENROUTER_API_KEY", check_openrouter, True),
-    ("NVIDIA_NIM_API_KEY", check_nim, True),
-    ("ABUSEIPDB_API_KEY", check_abuseipdb, False),
+    ("OPENROUTER_API_KEY", check_openrouter),
+    ("NVIDIA_NIM_API_KEY", check_nim),
+    ("ABUSEIPDB_API_KEY", check_abuseipdb),
 ]
 
 
 def main() -> int:
     env = load_env()
+    provider = env.get("SOC_LLM_PROVIDER") or "openrouter"
+    if provider not in LLM_KEYS:
+        print(f"FAIL  SOC_LLM_PROVIDER: must be one of {', '.join(LLM_KEYS)}, not {provider!r}")
+        return 1
     failed = False
-    for name, check, required in CHECKS:
+    for name, check in CHECKS:
+        required = name == LLM_KEYS[provider]
         key = env.get(name, "")
         if not key or key.startswith(PLACEHOLDER):
             print(f"{'FAIL' if required else 'skip'}  {name}: not set in .env or the environment")
