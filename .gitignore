@@ -10,6 +10,7 @@ __pycache__/
 
 # local data and caches (big or personal)
 cache/
+artifacts/red-team/
 *.sqlite
 *.db
 

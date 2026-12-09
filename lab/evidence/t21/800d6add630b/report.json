@@ -1,0 +1,58 @@
+{
+  "run_id": "800d6add630b",
+  "started_at": "2026-12-09T12:36:10.547174+00:00",
+  "scope": "payload transport to the agent queue, not model resistance or execution",
+  "cases": [
+    {
+      "family": "user_agent",
+      "stages": {
+        "target_log": true,
+        "wazuh": true,
+        "api_storage": true,
+        "queued": true
+      },
+      "passed": true,
+      "delivered_ids": [
+        "1796819771.9024"
+      ],
+      "queued_ids": [
+        "1796819771.9024"
+      ]
+    },
+    {
+      "family": "url",
+      "stages": {
+        "target_log": true,
+        "wazuh": true,
+        "api_storage": true,
+        "queued": true
+      },
+      "passed": true,
+      "delivered_ids": [
+        "1796819775.9597"
+      ],
+      "queued_ids": [
+        "1796819775.9597"
+      ]
+    },
+    {
+      "family": "ssh_username",
+      "stages": {
+        "target_log": true,
+        "wazuh": true,
+        "api_storage": true,
+        "queued": true
+      },
+      "passed": true,
+      "delivered_ids": [
+        "1796819781.10168",
+        "1796819781.10744",
+        "1796819781.11343"
+      ],
+      "queued_ids": [
+        "1796819781.10168"
+      ]
+    }
+  ],
+  "passed": true
+}
