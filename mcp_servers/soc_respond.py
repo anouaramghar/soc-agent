@@ -35,8 +35,17 @@ def _queue_proposal(proposal: Proposal) -> Proposal:
         os.environ.get("SOC_PROPOSAL_DB_PATH") or os.environ.get("SOC_DB_PATH") or ROOT / "soc.db"
     ).resolve()
     with closing(db.connect(path)) as conn, conn:
-        if db.get_alert(conn, proposal.alert_id) is None:
+        alert = db.get_alert(conn, proposal.alert_id)
+        if alert is None:
             raise ValueError(f"Unknown alert ID: {proposal.alert_id!r}")
+        if proposal.action == Action.BLOCK:
+            if alert.srcip is None:
+                raise ValueError("Cannot propose a block when the alert has no source IP")
+            if proposal.target_ip != alert.srcip:
+                raise ValueError(
+                    f"Block target {proposal.target_ip} does not match alert source IP "
+                    f"{alert.srcip}"
+                )
 
         # db.save_proposal commits immediately. Let db.add_audit commit both writes together.
         cursor = conn.execute(
