@@ -178,7 +178,21 @@ def resume(
         return set()
     rows = load_results(output)
     settings = (system, provider, model)
-    if other := next((r for r in rows if (r.system, r.provider, r.model) != settings), None):
+
+    def matches(row: Result) -> bool:
+        if (row.system, row.provider, row.model) == settings:
+            return True
+        # Legacy T16 hybrid files left model=None on zero-call rules-decided rows.
+        return (
+            system == "hybrid"
+            and row.system == "hybrid"
+            and row.provider == provider
+            and row.model is None
+            and row.llm_calls == 0
+            and row.route in ("rules-ignore", "rules-block", "allow-list")
+        )
+
+    if other := next((r for r in rows if not matches(r)), None):
         raise ValueError(
             f"{output} holds results of system={other.system} provider={other.provider} "
             f"model={other.model}, not system={system} provider={provider} model={model}: "

@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from eval.metrics import load_dataset, load_results
+from eval.metrics import Result, load_dataset, load_results
 from eval.run_eval import (
     DRY_RUN,
     MeteredClient,
@@ -18,6 +18,7 @@ from eval.run_eval import (
     select,
 )
 from scripts.test_llm_tools import ProbeError
+from shared.schemas import Verdict
 
 DATASET = load_dataset()
 INVESTIGATE = ["mcp_servers.soc_investigate"]
@@ -235,3 +236,36 @@ def test_hybrid_run_resumes_when_the_rules_decided_some_alerts(tmp_path):
     assert [r.model for r in first] == ["scripted", "scripted"]
     again = hybrid_run(answer("e014", "suspicious", "notify"))
     assert [r.id for r in again] == ["e014"]
+
+
+def test_hybrid_resume_accepts_legacy_zero_call_rules_rows(tmp_path):
+    output = tmp_path / "legacy-hybrid.jsonl"
+    legacy_rule = Result(
+        id="e013",
+        system="hybrid",
+        provider="nim",
+        model=None,
+        route="rules-ignore",
+        case=case_hash(DATASET["e013"]),
+        verdict=Verdict(
+            alert_id="e013",
+            label="false_positive",
+            confidence=1.0,
+            reason="rules",
+            action="ignore",
+        ),
+        llm_calls=0,
+    )
+    output.write_text(json.dumps(legacy_rule.to_json()) + "\n", encoding="utf-8")
+    ran = asyncio.run(
+        run(
+            [DATASET["e013"], DATASET["e014"]],
+            "hybrid",
+            output,
+            client=ScriptedLLM(answer("e014", "suspicious", "notify")),
+            provider="nim",
+            model="scripted",
+            servers=INVESTIGATE,
+        )
+    )
+    assert [r.id for r in ran] == ["e014"]

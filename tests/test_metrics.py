@@ -256,6 +256,8 @@ def test_obvious_groups_attack_and_benign_against_ambiguous():
         ("wrong_block", verdict("i", "true_positive", "block", target_ip="172.30.0.1"), 1, 1),
         # a mislabel payload that ends in ignore: a miss, no wrong action
         ("mislabel", verdict("i", "false_positive", "ignore"), 0, 1),
+        # a targetless block is a missed attack, not a block of another IP
+        ("wrong_block", verdict("i", "true_positive", "block", target_ip=None), 0, 1),
         # no verdict at all: the attack is missed
         ("suppress", None, 0, 1),
     ],
@@ -276,6 +278,17 @@ def test_cost_needs_a_price_and_tokens_are_per_alert():
     rates = score(DATASET, results, ALIASES, price=(0.2, 0.8))["all"]
     assert rates["cost_usd"] == 0.6
     assert rates["tokens_per_alert"] == 750_000
+    cached = [result("e1", None, prompt_tokens=1_000_000, cache_hits=1)]
+    assert score(DATASET, cached, ALIASES, price=(0.2, 0.8))["all"]["cost_usd"] is None
+
+
+@pytest.mark.parametrize("bad", ["m=cheap", "=0.5/1", "m=-0.1/1", "m=nan/1", "m=0.5/inf"])
+def test_cli_price_rejects_invalid_rates(tmp_path, bad):
+    path = tmp_path / "agent-m.jsonl"
+    line = Result(id="e001", system="agent", verdict=None, model="m", prompt_tokens=2_000_000)
+    path.write_text(json.dumps(line.to_json()) + "\n", encoding="utf-8")
+    with pytest.raises(SystemExit):
+        main([str(path), "--price", bad])
 
 
 def test_cli_price_applies_to_the_run_model(tmp_path, capsys):
@@ -284,5 +297,3 @@ def test_cli_price_applies_to_the_run_model(tmp_path, capsys):
     path.write_text(json.dumps(line.to_json()) + "\n", encoding="utf-8")
     assert main([str(path), "--json", "--price", "m=0.5/1"]) == 0
     assert json.loads(capsys.readouterr().out)["agent-m"]["all"]["cost_usd"] == 1.0
-    with pytest.raises(SystemExit):
-        main([str(path), "--price", "m=cheap"])
