@@ -115,7 +115,7 @@ def create_approval_router(path: Path, timeout: float) -> APIRouter:
     async def require_approver(
         credentials: Annotated[HTTPBasicCredentials | None, Depends(basic)],
     ) -> None:
-        if not secret or secret == b"change-me":
+        if not secret.strip() or secret == b"change-me":
             raise HTTPException(503, "Approval page is disabled. Set SOC_APPROVER_TOKEN.")
         if (
             credentials is None
@@ -134,7 +134,13 @@ def create_approval_router(path: Path, timeout: float) -> APIRouter:
     async def render(
         request: Request, status: int = 200, message: str = "", *, fragment: bool = False
     ) -> HTMLResponse:
-        cards = await asyncio.to_thread(_load_cards, path, timeout)
+        try:
+            cards = await asyncio.to_thread(_load_cards, path, timeout)
+        except sqlite3.OperationalError as error:
+            if "locked" not in str(error) and "busy" not in str(error):
+                raise
+            log.warning("database busy while rendering approval queue")
+            raise HTTPException(503, "Database busy, try again.") from None
         links = await asyncio.to_thread(_mitre_links)
         cookie = request.cookies.get(CSRF_COOKIE)
         nonce = cookie or secrets.token_urlsafe(32)
@@ -218,9 +224,15 @@ def create_approval_router(path: Path, timeout: float) -> APIRouter:
             shown = [int(i) for i in group.split(",")] if group else None
         except ValueError:
             raise HTTPException(400, "Invalid card group.") from None
-        result, message = await asyncio.to_thread(
-            _decide, path, timeout, proposal_id, status, shown
-        )
+        try:
+            result, message = await asyncio.to_thread(
+                _decide, path, timeout, proposal_id, status, shown
+            )
+        except sqlite3.OperationalError as error:
+            if "locked" not in str(error) and "busy" not in str(error):
+                raise
+            log.warning("database busy while deciding proposal %s", proposal_id)
+            raise HTTPException(503, "Database busy, try again.") from None
         return await render(request, result, message)
 
     return router

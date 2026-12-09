@@ -141,7 +141,7 @@ networks:
         - subnet: 172.30.0.0/24
           gateway: 172.30.0.1
 
-  # The api (T09) is on management as well as soclab (.30 on soclab).
+  # Management bridge: enrollment, Wazuh API, and the SOC webhook (api at .30 only).
   management:
     name: soc-lab-management
     driver: bridge

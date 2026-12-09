@@ -183,3 +183,8 @@ def test_api_refuses_to_start_without_a_token(db_path):
 def test_api_refuses_to_start_with_the_placeholder_token(db_path):
     with pytest.raises(ValueError, match="SOC_WEBHOOK_TOKEN"):
         create_app(db_path, "change-me")
+
+
+def test_api_refuses_to_start_with_a_whitespace_token(db_path):
+    with pytest.raises(ValueError, match="SOC_WEBHOOK_TOKEN"):
+        create_app(db_path, "   \t\n")

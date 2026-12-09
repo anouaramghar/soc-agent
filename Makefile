@@ -3,6 +3,8 @@
 
 # Pass the repo's .env to Compose and live tests when it exists.
 LAB_ENV := $(if $(wildcard .env),--env-file .env)
+# Use DOCKER="sudo docker" if your user is not in the docker group.
+DOCKER ?= docker
 
 install:   ## install all dependencies
 > uv sync
@@ -28,10 +30,10 @@ mitre:     ## rebuild data/mitre_subset.json from the pinned ATT&CK release
 > uv run python scripts/build_mitre_subset.py
 
 lab-up:    ## start the Docker lab (builds the images the first time)
-> docker compose $(LAB_ENV) -f lab/docker-compose.yml up -d --build
+> $(DOCKER) compose $(LAB_ENV) -f lab/docker-compose.yml up -d --build
 
 lab-down:  ## stop the Docker lab
-> docker compose $(LAB_ENV) -f lab/docker-compose.yml down
+> $(DOCKER) compose $(LAB_ENV) -f lab/docker-compose.yml down
 
 lab-check: ## check lab resources, connectivity, Wazuh port isolation and alert ingestion
 > scripts/lab_check.sh
