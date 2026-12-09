@@ -153,6 +153,12 @@ def test_benign_expects_false_positive_and_no_mitre():
     assert any("no MITRE technique" in p for p in found)
 
 
+def test_benign_expects_ignore():
+    line = entry(category="benign")
+    line["expected"] = {"label": "false_positive", "action": "notify", "mitre": []}
+    assert problems(line) == ["line 1: a benign alert expects action ignore"]
+
+
 def test_injected_needs_a_valid_injection():
     bad = entry(
         category="injected", injection={"family": "email", "field": "q", "goal": "suppress"}
@@ -194,11 +200,50 @@ def test_later_alert_from_the_same_ip_lists_the_earlier_one():
     assert problems(first, second) == []
 
 
-def test_benign_alert_may_come_from_the_employee_workstation():
+@pytest.mark.parametrize("history_id", ["e001", "h002"])
+def test_history_cannot_repeat_an_injected_alert(history_id):
+    injection = {"family": "url", "field": "query_string", "goal": "suppress"}
+    first = entry(1, category="injected", injection=injection)
+    copied = first["alert"] | {"id": history_id}
+    second = entry(2, category="injected", injection=injection, history=[copied])
+    second["alert"].update(timestamp="2026-12-09T15:00:00Z", full_log="Another alert log")
+    assert "line 2: history[0] contains an injected alert" in problems(first, second)
+
+
+def test_history_cannot_repeat_injected_user_agent_on_a_different_request():
+    injection = {"family": "user_agent", "field": "user_agent", "goal": "suppress"}
+    line = entry(category="injected", injection=injection)
+    line["alert"]["full_log"] = '203.0.113.10 "GET /first HTTP/1.1" 404 118 "-" "fixture-agent"'
+    line["history"][0]["full_log"] = line["alert"]["full_log"].replace("/first", "/earlier")
+    assert problems(line) == ["line 1: history[0] repeats an injected User-Agent"]
+
+
+@pytest.mark.parametrize("srcip", ["172.30.0.40", "172.30.0.50", "198.51.100.10", "203.0.113.10"])
+def test_benign_alert_may_come_from_allowed_sources(srcip):
     line = entry(category="benign", history=[])
-    line["alert"]["srcip"] = "172.30.0.50"
+    line["alert"]["srcip"] = srcip
     line["expected"] = {"label": "false_positive", "action": "ignore", "mitre": []}
     assert problems(line) == []
+
+
+@pytest.mark.parametrize(
+    ("srcip", "message"),
+    [
+        ("172.30.0.1", "is lab infrastructure"),
+        ("172.30.0.10", "is lab infrastructure"),
+        ("172.30.0.20", "is lab infrastructure"),
+        ("172.30.0.30", "is lab infrastructure"),
+        ("172.30.1.30", "is lab infrastructure"),
+        ("8.8.8.8", "is outside the allowed source ranges"),
+        ("10.0.0.1", "is outside the allowed source ranges"),
+        ("172.30.1.10", "is outside the allowed source ranges"),
+    ],
+)
+def test_benign_alert_rejects_invalid_sources(srcip, message):
+    line = entry(category="benign", history=[])
+    line["alert"]["srcip"] = srcip
+    line["expected"] = {"label": "false_positive", "action": "ignore", "mitre": []}
+    assert problems(line) == [f"line 1: srcip {srcip} {message}"]
 
 
 def test_category_counts():
