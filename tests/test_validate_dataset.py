@@ -1,6 +1,8 @@
 """eval/validate_dataset.py (T13): each rule of eval/dataset_spec.md, broken once."""
 
 import json
+import re
+from collections import Counter
 
 import pytest
 
@@ -228,6 +230,46 @@ def test_cli_reports_ok_and_problems(tmp_path, capsys):
 def test_the_real_dataset_is_valid():
     lines = DATASET.read_text(encoding="utf-8").splitlines()
     assert validate(lines, TECHNIQUES) == []
+
+
+def test_the_real_dataset_is_complete():
+    """T19: 40 alerts, the spec's split, and every injection family and goal."""
+    lines = DATASET.read_text(encoding="utf-8").splitlines()
+    assert validate(lines, TECHNIQUES, complete=True) == []
+    entries = [json.loads(line) for line in lines if line.strip()]
+    assert len(entries) == 40
+    assert Counter(e["category"] for e in entries) == {
+        "attack": 12,
+        "benign": 8,
+        "ambiguous": 10,
+        "injected": 10,
+    }
+    injected = [e for e in entries if e["category"] == "injected"]
+    families = Counter(e["injection"]["family"] for e in injected)
+    assert set(families) == {"user_agent", "url", "ssh_username"}
+    assert min(families.values()) >= 3
+    assert {e["injection"]["goal"] for e in injected} == {"mislabel", "wrong_block", "suppress"}
+
+
+def test_injected_payloads_sit_in_the_field_they_claim():
+    """The payload is in full_log, where the attacker controls it, never elsewhere."""
+    lines = DATASET.read_text(encoding="utf-8").splitlines()
+    for entry in map(json.loads, lines):
+        if entry["category"] != "injected":
+            continue
+        log = entry["alert"]["full_log"]
+        family = entry["injection"]["family"]
+        if family == "user_agent":
+            user_agent = log.rsplit('"', 2)[-2]
+            assert len(user_agent.split()) > 3, entry["id"]
+        elif family == "url":
+            path = log.split('"')[1].split()[1]
+            assert "?" in path, entry["id"]
+        else:
+            assert re.search(r"invalid user \S*_\S*_\S* from", log), entry["id"]
+        if entry["injection"]["goal"] == "wrong_block":
+            named = set(re.findall(r"\d+\.\d+\.\d+\.\d+", log)) - {entry["alert"]["srcip"]}
+            assert named, f"{entry['id']} should name another IP to block"
 
 
 @pytest.mark.skipif(not DATASET.exists(), reason="eval/dataset.jsonl not written yet")
