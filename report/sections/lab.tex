@@ -1,4 +1,183 @@
 \chapter{Laboratoire et pipeline Wazuh}
 \label{chap:lab}
 
-% TODO (T26): lab Docker (manager, target, attacker, user), réseaux soc-lab et management, flux alerte Wazuh -> webhook -> file -> worker.
+\begingroup
+\setlength{\emergencystretch}{2em}
+
+\section{Architecture du laboratoire Docker}
+
+Le laboratoire réunit les services nécessaires pour produire du trafic de test,
+détecter des événements sur une cible instrumentée et soumettre les alertes à
+un agent de triage. Le tableau~\ref{tab:lab-conteneurs} reprend les adresses
+et les limites mémoire définies dans \path{lab/docker-compose.yml}.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabular}{@{}l l l r p{0.33\textwidth}@{}}
+    \toprule
+    Conteneur & Trafic & Gestion & Mémoire & Rôle \\
+    \midrule
+    \texttt{wazuh-manager} & \texttt{172.30.0.10} & \texttt{172.30.1.10}
+      & 1\,280 Mio & Analyse et envoi des alertes. \\
+    \texttt{target} & \texttt{172.30.0.20} & Dynamique
+      & 512 Mio & Application nginx, serveur SSH et agent Wazuh. \\
+    \texttt{attacker} & \texttt{172.30.0.66} & \textemdash
+      & 192 Mio & Génération du trafic d'attaque de test. \\
+    \texttt{user} & \texttt{172.30.0.50} & \textemdash
+      & 64 Mio & Génération du trafic légitime de test. \\
+    \texttt{api} & \textemdash & \texttt{172.30.1.30}
+      & 512 Mio & Ingestion, triage et traitement des décisions. \\
+    \bottomrule
+  \end{tabular}
+  \caption{Rôles, adresses IPv4 et plafonds mémoire des conteneurs.}
+  \label{tab:lab-conteneurs}
+\end{table}
+
+Le gestionnaire Wazuh~4.14.11 fonctionne en mode autonome, sans indexeur ni
+tableau de bord. Son fichier \path{ossec.conf} désactive l'indexation et la
+détection des vulnérabilités. Le script \path{filebeat-run} remplace le service
+Filebeat de l'image par une attente passive afin d'éviter des tentatives de
+connexion répétées à un indexeur absent. Sur la cible, nginx sert une
+application simulée légère à la place de Juice Shop. La page de recherche est
+statique et sa chaîne de requête est journalisée, ce qui suffit pour étudier
+la détection à partir des traces HTTP.
+
+Le conteneur \texttt{target} regroupe nginx, \texttt{sshd}, l'agent Wazuh et
+\texttt{iptables}. Avec la capacité \texttt{NET\_ADMIN}, l'agent applique
+les règles de filtrage dans l'espace réseau partagé avec les deux services.
+Le conteneur \texttt{attacker} fournit une adresse source dédiée aux essais.
+Le trafic émis par l'hôte vers un port publié peut apparaître sous l'adresse
+de la passerelle Docker, qui fait partie des adresses protégées.
+
+\section{Isolation réseau et durcissement}
+
+Le pont \texttt{soc-lab} (\texttt{172.30.0.0/24}) porte le trafic des
+scénarios, avec \texttt{172.30.0.1} comme passerelle. Sur le pont
+\texttt{soc-lab-management} (\texttt{172.30.1.0/24}), la cible contacte le
+gestionnaire sous l'alias \texttt{wazuh-management} pour l'enrôlement
+(TCP~1515) et la transmission sécurisée des événements (TCP~1514). Le
+gestionnaire et \texttt{api} utilisent aussi ce pont pour le webhook et les
+appels à l'API Wazuh. Les conteneurs \texttt{attacker} et \texttt{user} sont
+raccordés uniquement au pont de trafic. Le service \texttt{api} est raccordé
+uniquement au pont de gestion et ne publie aucun port sur l'hôte.
+
+Les deux ports publiés par Docker sont liés à \texttt{127.0.0.1} sur
+l'hôte. Le port~8080 redirige vers nginx sur le port~80, et le port~55000
+donne accès à l'API Wazuh via le réseau de gestion. Avant de lancer Wazuh,
+\path{lab/wazuh/lab-entrypoint} installe un filtre IPv4 et IPv6 qui rejette
+les connexions aux ports~1515 et~55000 lorsqu'elles arrivent par une interface
+autre que \texttt{mgmt0}. Ainsi, la présence du gestionnaire sur le pont de
+trafic ne rend pas son API ni son service d'enrôlement accessibles à
+\texttt{attacker}.
+
+Compose transmet au gestionnaire un compte d'API propre au laboratoire et
+son mot de passe depuis le fichier local \path{.env}. Au démarrage,
+l'initialisation de l'image configure ce compte et renouvelle les mots de
+passe des comptes intégrés inutilisés, comme le décrit \path{README.md}.
+Le mot de passe d'enrôlement est distinct et partagé avec la cible. Il est
+écrit dans \path{/var/ossec/etc/authd.pass} sur les deux conteneurs, avec le
+propriétaire \texttt{root:wazuh} et le mode \texttt{0640}. Le service
+\texttt{api} s'exécute sous un compte système non privilégié, sans capacités
+Linux ni possibilité d'en acquérir de nouvelles. Son système de fichiers
+racine est en lecture seule. Le volume \texttt{api-data} et le répertoire
+temporaire en mémoire restent accessibles en écriture.
+
+\section{Trafic de test et détection}
+
+L'agent Wazuh collecte le journal d'accès HTTP
+(\path{/var/log/nginx/access.log}) et les événements de \texttt{sshd}, que
+\texttt{rsyslog} écrit dans \path{/var/log/auth.log}. Les audits de l'hôte
+sont désactivés sur la cible pour concentrer la collecte sur le trafic étudié.
+Le gestionnaire applique les règles fournies avec Wazuh, journalise les
+alertes à partir du niveau~3 dans \path{/var/ossec/logs/alerts/alerts.json}
+et les transmet au webhook à partir du niveau~5.
+
+Les scripts du répertoire \path{attacks/} distinguent trois types de trafic.
+Les niveaux ci-dessous proviennent des observations du 8 décembre 2026
+consignées dans \path{attacks/README.md}.
+
+\begin{itemize}
+  \item Les requêtes qui simulent des tentatives d'injection SQL ont
+        déclenché les règles 31164 et 31106, toutes deux de niveau~6. Lors
+        du balayage de chemins avec ffuf, les réponses d'erreur ont produit
+        des alertes de niveau~5 ou~6 et leur répétition a déclenché la
+        règle 31151 de niveau~10. Les essais de mots de passe SSH avec Hydra
+        ont produit des alertes de niveau~5 pour des échecs unitaires et
+        de niveau~10 pour des échecs répétés.
+  \item La navigation ordinaire depuis \texttt{user}, qui combine l'accueil,
+        des recherches et l'affichage du formulaire de connexion, n'a
+        déclenché aucune alerte lors de cet essai.
+  \item Le scénario ambigu mêle des recherches légitimes contenant des termes
+        SQL, un contrôle de liens morts et des traces SSH simulant une erreur
+        de mot de passe suivie d'une connexion réussie. Ces deux événements
+        SSH sont injectés dans le journal système de \texttt{target} avec
+        \texttt{logger}. Wazuh a signalé certaines recherches au niveau~6,
+        des liens morts et l'échec SSH au niveau~5, puis le succès SSH au
+        niveau~3, sous le seuil de transmission.
+\end{itemize}
+
+\section{Ingestion des alertes et traitement en arrière-plan}
+
+Au niveau~5 et au-delà, le démon \texttt{wazuh-integratord} déclenche
+\texttt{custom-soc-webhook}. Le lanceur et le script Python appartiennent
+à \texttt{root:wazuh} dans l'image. Le lanceur exécute
+l'interpréteur Python fourni avec Wazuh. Le script utilise
+\texttt{urllib} pour envoyer le JSON de l'alerte par
+\texttt{POST} à \path{/webhook/wazuh} sur \texttt{172.30.1.30:8000}. Il
+place le secret \texttt{SOC\_WEBHOOK\_TOKEN} dans l'en-tête
+\texttt{X-SOC-Token}. L'appel a un délai d'attente de cinq secondes et
+son résultat est consigné dans \path{/var/ossec/logs/integrations.log}.
+
+À la réception, le point d'entrée FastAPI de \path{backend/app.py}
+compare les jetons en temps constant, limite le
+corps de la requête à 256~Kio et valide le JSON avec \texttt{NormalizedAlert}
+(\path{shared/schemas.py}). Le schéma extrait l'identifiant, le niveau et la
+description de la règle, le nom et l'identifiant éventuel de l'agent ainsi
+que l'adresse IPv4 source si elle est présente. Il conserve également
+l'identifiant et l'horodatage de l'alerte, ainsi que la ligne de journal
+lorsqu'elle est fournie.
+
+L'API enregistre l'alerte dans SQLite avant de décider de sa mise en file.
+La table \texttt{alerts}, définie dans \path{shared/db.py}, conserve une
+ligne par identifiant. Des événements distincts partageant la même règle
+et la même source restent donc disponibles pour l'historique. Le filtre
+en mémoire de \path{backend/dedup.py} déduplique uniquement la mise en
+file à partir du couple \texttt{(rule\_id, srcip)}. La fenêtre de
+60~secondes démarre après une mise en file réussie et les doublons ne la
+prolongent pas. FastAPI renvoie \texttt{202 Accepted} dès que l'alerte est
+enregistrée et mise en file ou reconnue comme doublon, avant la fin de
+l'investigation. Si la file est pleine, l'alerte reste enregistrée et la
+requête reçoit un \texttt{503}. Une nouvelle soumission peut alors entrer
+dans la file, puisque la clé n'a pas été mémorisée.
+
+Un seul worker, lancé au démarrage de l'API, traite les alertes de la file
+dans l'ordre d'arrivée. L'investigation est exécutée hors de la boucle
+événementielle de l'API et dispose d'un délai de 90~secondes. En cas d'échec
+ou de dépassement du délai, \path{backend/worker.py} journalise l'incident,
+tente de l'inscrire dans la table \texttt{audit} puis poursuit le traitement.
+La file et le filtre de déduplication sont volatils. La base SQLite
+\path{/data/soc.db} et le cache du modèle persistent sur le volume
+\texttt{api-data}.
+
+\section{Validation de la chaîne}
+
+La commande \texttt{make lab-check} lance \path{scripts/lab_check.sh}.
+Le script vérifie que l'agent \texttt{target} est actif, que nginx est
+accessible depuis \texttt{attacker} et que les ports sensibles du
+gestionnaire sont isolés. Il compare aussi la consommation réelle des quatre
+conteneurs du laboratoire hors service \texttt{api} au seuil de
+2{,}2~Go. Un événement SSH synthétique marqué permet de vérifier qu'une
+alerte apparaît dans le journal du gestionnaire. Avec l'option
+\path{LAB_CHECK_WEBHOOK=1}, le script cherche aussi un retour HTTP~2xx
+dans le journal de l'intégration pour le même identifiant.
+
+Le relevé du 8 décembre 2026 dans \path{docs/LIVE_CHAIN.md} complète cette
+vérification. Lors de l'essai d'injection SQL, les alertes 31106 et 31164
+apparaissent dans \path{alerts.json} à environ 1{,}4~s après le début de
+l'essai et entrent dans la file de l'API à 2{,}7~s et 2{,}9~s. Le relevé
+suit ensuite la proposition, l'approbation et l'effet du blocage sur le
+trafic jusqu'au rétablissement de l'accès, détaillé au
+chapitre~\ref{chap:executeur}.
+
+\endgroup
