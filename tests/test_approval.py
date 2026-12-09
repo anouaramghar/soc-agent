@@ -144,9 +144,9 @@ def test_pending_card_displays_escaped_alert_verdict_and_trace(client, database)
     response = client.get("/approval", auth=AUTH)
     assert response.status_code == 200
     page = response.text
-    assert f"Dossier n° {pending_id} ·" in page
-    assert f"Dossier n° {decided_id} ·" not in page
-    assert f"Dossier n° {stale_id} ·" not in page
+    assert f'id="dossier-{pending_id}"' in page
+    assert f'id="dossier-{decided_id}"' not in page
+    assert f'id="dossier-{stale_id}"' not in page
     assert "1 à viser" in page
     assert "<img" not in page and "<script>" not in page and "<em>" not in page
     assert "&lt;img src=x onerror=&#34;alert(1)&#34;&gt;" in page
@@ -183,7 +183,8 @@ def test_block_card_groups_three_alerts_with_newest_first(client, database):
 
     page = client.get("/approval/list", auth=AUTH).text
     assert page.count("<article ") == 1
-    assert f"Dossier n° {newest} · règle 5763" in page
+    assert f'id="dossier-{newest}"' in page
+    assert '<p class="alert-line">Règle 5763 ·' in page
     assert page.count('class="approve"') == page.count('class="reject"') == 1
     assert page.count("Attaque · 94 %") == 3
     assert page.count('datetime="2026-12-08T20:00:00+00:00"') == 2

@@ -1,40 +1,78 @@
 {% extends "base.html" %}
 {% block title %}À viser{% endblock %}
 {% block style %}
-    .queue-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: .5rem 2rem; padding-bottom: 1rem; border-bottom: 2px solid var(--blue); margin-bottom: 1.5rem; }
-    .count { display: flex; align-items: baseline; gap: .75rem; color: var(--blue); }
-    .count b { font-size: clamp(3.5rem, 7vw, 5.5rem); line-height: .9; font-weight: 800; letter-spacing: -.03em; }
-    .count span { font-size: 1.75rem; font-weight: 700; color: var(--ink); }
+    .queue-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem 2rem; margin-bottom: 1.25rem; }
+    .queue-head h1 { display: flex; align-items: baseline; gap: .6rem; }
+    .queue-head h1 b { font-size: 2.75rem; line-height: 1; font-weight: 800; color: var(--blue); }
     #approval-status { color: var(--muted); }
-    #approval-list { display: grid; gap: 1.5rem; }
-    .file .boxes { grid-template-columns: minmax(0, 2.2fr) repeat(5, minmax(0, 1fr)); }
-    .file .box { padding-left: 1rem; padding-right: 1rem; }
-    .file .box dd.ip { white-space: nowrap; }
-    @media (max-width: 84rem) { .file .boxes { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-    .sub { color: var(--muted); font-size: .9375rem; margin-top: .35rem; }
-    .stack { display: grid; gap: .75rem; }
-    .related { margin: 0; padding: 0; list-style: none; display: grid; gap: .6rem; }
-    .related li { padding-left: .9rem; border-left: 1px solid var(--rule); }
-    .related .sub { display: block; margin-top: .15rem; }
-    .trace summary { cursor: pointer; font-weight: 700; color: var(--blue); min-height: 2rem; display: flex; align-items: center; }
-    .trace ol { margin: .5rem 0 0; padding-left: 1.5rem; display: grid; gap: .75rem; }
-    .trace pre { margin: .35rem 0 0; padding: .6rem .8rem; background: var(--ground); border: 1px solid var(--rule-soft); white-space: pre-wrap; overflow-wrap: anywhere; font-size: .8125rem; max-height: 18rem; overflow: auto; }
-    .visa { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; padding: 1rem 1.25rem; background: var(--blue-soft); border-top: 1px solid var(--rule); }
-    .budget { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; color: var(--muted); font-size: .9375rem; }
-    .budget > span:first-child { color: var(--ink); font-weight: 650; }
-    .meter { display: inline-flex; width: 6rem; height: .5rem; border: 1px solid var(--blue); background: var(--paper); }
-    .meter span { display: block; height: 100%; background: var(--blue); }
+    #approval-list { display: grid; grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+
+    /* Index: every case as a compact tracking row, sticky beside the files */
+    .index { position: sticky; top: 5.5rem; }
+    .index > ol { list-style: none; margin: 0; padding: 0; display: grid; gap: .75rem; }
+    .index a { display: grid; gap: .55rem; padding: 1rem 1.1rem 1.05rem; background: #fff; border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); color: var(--ink); text-decoration: none; transition: border-color .2s var(--ease), box-shadow .2s var(--ease), transform .2s var(--ease); }
+    .index a:hover { border-color: var(--blue); box-shadow: var(--shadow-lift); transform: translateY(-1px); }
+    .index-top { display: flex; justify-content: space-between; gap: .5rem; }
+    .age { font-size: .8rem; color: var(--muted); }
+    .index strong { font-size: 1rem; line-height: 1.3; }
+    .chips { display: flex; flex-wrap: wrap; gap: .35rem; }
+    .chips:empty { display: none; }
+    /* The index keeps the track and names only the current stop; the file spells out the rest. */
+    .index .journey li { font-size: 0; }
+    .index .journey li.now { font-size: .75rem; }
+
+    .files { display: grid; gap: 1.5rem; }
+    .file { scroll-margin-top: 5.5rem; overflow: clip; }
+    .file:target { border-color: var(--blue); box-shadow: var(--shadow-lift); }
+    .file-head { padding: 1.35rem 1.75rem 1.4rem; border-bottom: 1px solid var(--line); }
+    .file-head h2 { font-size: 1.6rem; font-weight: 800; letter-spacing: -.02em; margin: 0 0 1.15rem; }
+    .file-head h2 .no { font: 600 1em var(--mono); letter-spacing: -.03em; margin-right: .35em; }
+    .file-body { display: grid; grid-template-columns: minmax(0, 1fr) 17rem; gap: 1.5rem; padding: 1.35rem 1.75rem; }
+    .evidence { display: grid; gap: 1rem; min-width: 0; }
+    .alert-line { color: var(--muted); font-size: .9rem; }
+    .related h3 { margin-bottom: .5rem; }
+    .related ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; }
+    .related li { background: var(--ground); border-radius: 12px; padding: .7rem .9rem; display: grid; gap: .35rem; }
+    .related .sub { font-size: .85rem; }
+    .trace summary { cursor: pointer; font-weight: 600; color: var(--blue); min-height: 2rem; display: flex; align-items: center; }
+    .trace ol { margin: .5rem 0 0; padding-left: 1.4rem; display: grid; gap: .75rem; }
+    .trace pre { margin: .35rem 0 0; padding: .7rem .9rem; background: var(--ground); border-radius: 10px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .78rem; max-height: 18rem; overflow: auto; }
+    .why h3 { margin-bottom: .35rem; }
+    .why h3 + p, .why .meter { margin-bottom: 1.25rem; }
+    .why .reason { line-height: 1.55; }
+    .why .meter + .sub { margin-top: -.9rem; margin-bottom: 1.25rem; font-size: .85rem; }
+    .meter { height: 10px; border-radius: 999px; background: var(--line); overflow: hidden; }
+    .meter span { display: block; height: 100%; border-radius: 999px; background: var(--blue); transform-origin: left; }
     .meter .fill-0 { width: 0; } .meter .fill-1 { width: 25%; } .meter .fill-2 { width: 50%; } .meter .fill-3 { width: 75%; } .meter .fill-4 { width: 100%; }
+    .visa { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; padding: 1rem 1.75rem; background: #fbfcff; border-top: 1px solid var(--line); }
     .actions { display: flex; gap: .75rem; }
     .actions form { margin: 0; }
-    .actions button { min-height: 3rem; min-width: 10rem; padding: .5rem 1.25rem; font: 700 1.0625rem var(--font); cursor: pointer; border: 2px solid var(--blue); }
     /* The visa: both answers carry the same weight, so the page never nudges toward approval. */
-    .actions .reject, .actions .approve { background: var(--paper); color: var(--blue); }
-    .actions .reject:hover, .actions .approve:hover { background: var(--blue); color: #fff; }
-    .lvl { display: inline-flex; align-items: center; gap: .5rem; }
-    @media (max-width: 40rem) {
-      .file .boxes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .file .box.wide { grid-column: 1 / -1; }
+    .actions button { min-height: 3rem; min-width: 11rem; padding: .5rem 1.25rem; border-radius: 12px; border: 2px solid var(--ink); background: #fff; color: var(--ink); font: 700 1.05rem var(--font); cursor: pointer; transition: background .2s var(--ease), color .2s var(--ease); }
+    .actions button:hover { background: var(--ink); color: #fff; }
+    @media (prefers-reduced-motion: no-preference) {
+      .meter span { animation: grow 1.3s var(--ease) both; }
+      .file { animation: settle .7s var(--ease) both; }
+      /* After the first paint the 5 s refresh swaps nodes in: no replayed entrances. */
+      html.live .journey::after, html.live .meter span, html.live .file { animation: none; }
+      /* A case that arrives during the session still grows its track. */
+      html.live .fresh .journey::after { animation: grow 1.1s var(--ease) both; }
+      html.live .file.fresh, html.live .index a.fresh { animation: settle .7s var(--ease) both; }
+    }
+    @media (max-width: 64rem) {
+      #approval-list { grid-template-columns: minmax(0, 1fr); }
+      .index { position: static; }
+      .index > ol { grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); }
+    }
+    @media (max-width: 48rem) {
+      .file-body { grid-template-columns: minmax(0, 1fr); padding: 1.1rem; }
+      .file-head { padding: 1.1rem; }
+      .file-head h2 { font-size: 1.3rem; }
+      .journey.large li small { display: none; }
+      .index > ol { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: .25rem; }
+      .index > ol > li { flex: 0 0 min(17rem, 80%); scroll-snap-align: start; }
+      .index .journey { display: none; }
+      .visa { padding: 1rem 1.1rem; }
       .actions { width: 100%; }
       .actions form { flex: 1; }
       .actions button { width: 100%; min-width: 0; }
@@ -75,7 +113,14 @@
       // Check after the fetch, since the reviewer may have interacted while it was in flight.
       if (list.contains(document.activeElement) || list.querySelector('details[open]')) return;
       if (list.innerHTML !== updatedList.innerHTML) {
+        document.documentElement.classList.add('live');
+        const known = new Set([...list.querySelectorAll('article[id]')].map((node) => node.id));
         list.replaceChildren(...updatedList.childNodes);
+        for (const file of list.querySelectorAll('article[id]')) {
+          if (known.has(file.id)) continue;
+          file.classList.add('fresh');
+          list.querySelector(`a[href="#${file.id}"]`)?.classList.add('fresh');
+        }
         count.textContent = updatedCount.textContent;
         count.nextElementSibling.textContent = updatedCount.nextElementSibling.textContent;
         if (badge) badge.textContent = updatedCount.textContent;

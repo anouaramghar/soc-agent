@@ -1,61 +1,63 @@
 {% extends "base.html" %}
+{% from "_macros.html" import journey %}
 {% block title %}Connexion{% endblock %}
 {% block style %}
-    .login { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 34rem); }
-    .login-side { background: var(--blue); color: #fff; padding: clamp(2rem, 6vw, 5rem); display: flex; flex-direction: column; justify-content: space-between; gap: 3rem; }
-    .login-side b { display: block; font-size: clamp(2rem, 4vw, 3.25rem); line-height: 1.05; font-weight: 800; letter-spacing: -.025em; }
-    .login-side p { max-width: 30rem; font-size: 1.125rem; color: #e1e1ff; margin-top: 1rem; }
-    .login-side ol { margin: 0; padding: 0; list-style: none; display: grid; gap: .9rem; max-width: 30rem; }
-    .login-side li { display: flex; gap: .8rem; align-items: baseline; }
-    .login-side .num { border-color: #fff; color: #fff; }
-    .login-main { display: grid; align-content: center; padding: 2rem clamp(1rem, 5vw, 4rem); }
-    .login-main .sheet { width: 100%; }
-    .login-main form { display: grid; gap: 1.1rem; padding: 1.5rem 1.25rem 1.5rem; }
+    .login { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+    .story { padding: clamp(2rem, 6vw, 5.5rem); display: flex; flex-direction: column; justify-content: center; gap: 2.5rem; }
+    .brand { font-size: 1.35rem; }
+    .story h1 { font-size: clamp(2.2rem, 4vw, 3.4rem); line-height: 1.05; letter-spacing: -.03em; max-width: 14ch; }
+    .story p { margin-top: 1rem; color: var(--muted); font-size: 1.1rem; max-width: 34rem; }
+    .demo { max-width: 34rem; background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 1.1rem 1.25rem 1.25rem; box-shadow: var(--shadow-lift); }
+    .demo .no { display: block; margin-bottom: .2rem; }
+    .demo strong { display: block; margin-bottom: .9rem; }
+    .panel { max-width: none; margin: 0; background: #fff; border-left: 1px solid var(--line); display: grid; align-content: center; padding: 2rem clamp(1.25rem, 5vw, 5rem); }
+    .panel h2 { font-size: 1.6rem; font-weight: 800; margin-bottom: 1.5rem; }
+    .panel form { display: grid; gap: 1.1rem; max-width: 26rem; }
     .field { display: grid; gap: .35rem; }
     .field input { width: 100%; }
-    .login-main .btn { width: 100%; margin-top: .25rem; }
-    .login-main .notice { margin: 0; }
-    .login-foot { margin-top: 1rem; color: var(--muted); font-size: .875rem; }
-    @media (max-width: 52rem) {
-      .login { grid-template-columns: 1fr; }
-      .login-side { gap: 1.5rem; }
-      .login-side ol { display: none; }
+    .panel .btn { width: 100%; margin-top: .25rem; }
+    .panel .notice { margin: 0; }
+    .foot { margin-top: 1.25rem; color: var(--muted); font-size: .85rem; max-width: 26rem; }
+    @media (max-width: 56rem) {
+      .login { grid-template-columns: minmax(0, 1fr); }
+      .story { gap: 1.25rem; padding-bottom: 1rem; }
+      .demo { display: none; }
+      .panel { border-left: 0; }
     }
 {% endblock %}
 {% block body %}
 <div class="login">
-  <section class="login-side" aria-label="Présentation">
+  <section class="story" aria-label="Présentation">
+    <span class="brand"><svg width="30" height="30" viewBox="0 0 26 26" aria-hidden="true" focusable="false"><rect width="26" height="26" rx="8" fill="#3b5bdb"></rect><path d="M7 13.5l4 4 8-9" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"></path></svg>Agent SOC IA</span>
     <div>
-      <b>Agent SOC IA</b>
-      <p>L'agent trie les alertes Wazuh et propose une réponse. Aucune action ne part sans le visa d'un analyste.</p>
+      <h1>L'agent instruit, vous décidez.</h1>
+      <p>Chaque alerte Wazuh suit un parcours : l'agent enquête et propose une réponse. Aucune action ne part sans votre visa.</p>
     </div>
-    <ol>
-      <li><span class="num">1</span>Wazuh détecte et transmet l'alerte.</li>
-      <li><span class="num">2</span>L'agent enquête et rend un verdict.</li>
-      <li><span class="num">3</span>Vous visez : approuver ou rejeter.</li>
-    </ol>
+    <div class="demo" aria-hidden="true">
+      <span class="no">SOC-0001 · exemple</span>
+      <strong>Bloquer 172.30.0.66 pendant 5 minutes</strong>
+      {{ journey('2026-12-09T15:14:01+00:00', '2026-12-09T15:14:36+00:00', 'PENDING') }}
+    </div>
   </section>
-  <main class="login-main" id="contenu">
-    <div class="sheet">
-      <header><h1 class="h2">Connexion analyste</h1></header>
-      <form method="post" action="/login">
-        <input type="hidden" name="csrf_token" value="{{ login_csrf }}">
-        <input type="hidden" name="next" value="{{ next }}">
-        {% if error %}
-        <p class="notice error" role="alert">{{ error }}</p>
-        {% endif %}
-        <div class="field">
-          <label for="username">Identifiant</label>
-          <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
-        </div>
-        <div class="field">
-          <label for="password">Mot de passe</label>
-          <input id="password" name="password" type="password" autocomplete="current-password" required>
-        </div>
-        <button type="submit" class="btn primary">Se connecter</button>
-      </form>
-    </div>
-    <p class="login-foot">Session de 8 heures. Cinq échecs en cinq minutes bloquent temporairement les tentatives.</p>
+  <main class="panel" id="contenu">
+    <h2>Connexion analyste</h2>
+    <form method="post" action="/login">
+      <input type="hidden" name="csrf_token" value="{{ login_csrf }}">
+      <input type="hidden" name="next" value="{{ next }}">
+      {% if error %}
+      <p class="notice error" role="alert">{{ error }}</p>
+      {% endif %}
+      <div class="field">
+        <label for="username">Identifiant</label>
+        <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
+      </div>
+      <div class="field">
+        <label for="password">Mot de passe</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+      </div>
+      <button type="submit" class="btn primary">Se connecter</button>
+    </form>
+    <p class="foot">Session de 8 heures. Cinq échecs en cinq minutes bloquent temporairement les tentatives.</p>
   </main>
 </div>
 {% endblock %}

@@ -68,7 +68,14 @@ def _moment(value: datetime | str) -> datetime:
 
 
 def _ago(moment: datetime | str) -> str:
-    return "il y a " + _duration((datetime.now(UTC) - _moment(moment)).total_seconds())
+    """Minute resolution, so the queue's 5 s refresh only swaps nodes when something changed."""
+    minutes = int((datetime.now(UTC) - _moment(moment)).total_seconds() // 60)
+    if minutes < 1:
+        return "à l'instant"
+    if minutes < 60:
+        return f"il y a {minutes} min"
+    hours, minutes = divmod(minutes, 60)
+    return f"il y a {hours} h {minutes:02d}"
 
 
 TEMPLATES.env.filters["duration"] = _duration
@@ -345,6 +352,7 @@ def create_web_router(web: WebAuth) -> APIRouter:
             "verdict": db.get_verdict(conn, alert_id),
             "proposals": proposals,
             "traces": traces,
+            "outcomes": stats.executor_outcomes(conn, [p["id"] for p in proposals]),
         }
 
     @router.get("/alerts/{alert_id}", name="alert_detail", response_class=HTMLResponse)

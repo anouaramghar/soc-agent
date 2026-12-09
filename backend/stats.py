@@ -150,6 +150,20 @@ def alert_proposals(conn: sqlite3.Connection, alert_id: str) -> list[sqlite3.Row
     ).fetchall()
 
 
+def executor_outcomes(conn: sqlite3.Connection, proposal_ids: list[int]) -> dict[int, str]:
+    """The executor's last word per proposal: block_succeeded or block_failed."""
+    if not proposal_ids:
+        return {}
+    marks = ",".join("?" * len(proposal_ids))
+    rows = conn.execute(
+        "SELECT json_extract(details, '$.proposal_id') AS proposal_id, event FROM audit "
+        "WHERE actor = 'executor' AND event IN ('block_succeeded', 'block_failed') "
+        f"AND json_extract(details, '$.proposal_id') IN ({marks}) ORDER BY id",
+        proposal_ids,
+    ).fetchall()
+    return {row["proposal_id"]: row["event"] for row in rows}
+
+
 EVENTS = {
     "proposal_approved": "Proposition approuvée",
     "proposal_rejected": "Proposition rejetée",
@@ -162,7 +176,7 @@ def _reason(text: str | None) -> str | None:
     """French wording for the automatic reasons the backend writes in English."""
     match = re.fullmatch(r"superseded: same target approved in proposal #(\d+)", text or "")
     if match:
-        return f"même cible déjà approuvée dans le dossier n° {match[1]}"
+        return f"même cible déjà approuvée dans le dossier SOC-{int(match[1]):04d}"
     return text
 
 

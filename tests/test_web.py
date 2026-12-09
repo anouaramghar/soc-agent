@@ -245,6 +245,6 @@ def test_history_shows_who_decided_in_french(client, database):
 
 def test_history_translates_automatic_reasons():
     reason = "superseded: same target approved in proposal #16"
-    assert stats._reason(reason) == "même cible déjà approuvée dans le dossier n° 16"
+    assert stats._reason(reason) == "même cible déjà approuvée dans le dossier SOC-0016"
     assert stats._reason("Investigation timed out") == "Investigation timed out"
     assert stats._reason(None) is None

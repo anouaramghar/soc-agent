@@ -1,103 +1,124 @@
-{% from "_macros.html" import when, verdict_tag, mitre, piece %}
+{% from "_macros.html" import when, verdict_tag, mitre, piece, journey, level, case_no %}
 {% macro mismatch_warning(proposal, alert) -%}
   {% if proposal.action.value == 'block' and proposal.target_ip != alert.srcip %}
   <p class="warning"><strong>Injection possible.</strong> La cible proposée {{ proposal.target_ip }} diffère de l'adresse source de l'alerte ({{ alert.srcip or 'indisponible' }}).</p>
   {% endif %}
 {%- endmacro %}
+{% macro title(proposal, alert) -%}
+  {% if proposal.action.value == 'block' %}Bloquer {{ proposal.target_ip }} pendant {{ proposal.duration_minutes }} minute{{ 's' if proposal.duration_minutes != 1 }}{% else %}Notifier : {{ alert.description }}{% endif %}
+{%- endmacro %}
+{% macro flags(card) -%}
+  {% set p, a = card.proposal, card.alert %}
+  {% if p.action.value == 'block' and p.target_ip != a.srcip %}<span class="tag true_positive">Injection possible</span>{% endif %}
+  {% if card.blocked_until %}<span class="tag none">Déjà bloquée</span>{% endif %}
+  {% if card.related %}<span class="tag PENDING">+{{ card.related|length }} alerte{{ 's' if card.related|length > 1 }}</span>{% endif %}
+{%- endmacro %}
 
 <div class="queue-head">
-  <p class="count"><b id="pending-count">{{ cards|length }}</b> <span>dossier{{ 's' if cards|length != 1 }} à viser</span></p>
+  <h1><b id="pending-count">{{ cards|length }}</b> <span>dossier{{ 's' if cards|length != 1 }} à viser</span></h1>
   <p id="approval-status" role="status">{{ cards|length }} à viser · {{ queued }} en file · {{ investigating }} en cours d'investigation</p>
 </div>
 <div id="approval-list" data-refresh-url="{{ url_for('approval_list').path }}">
-  {% for card in cards %}
-  {% set proposal = card.proposal %}
-  {% set alert = card.alert %}
-  {% set verdict = card.verdict %}
-  <article class="sheet file" aria-labelledby="proposal-{{ proposal.id }}">
-    <header>
-      <h2 id="proposal-{{ proposal.id }}">{% if proposal.action.value == 'block' %}Bloquer {{ proposal.target_ip }} pendant {{ proposal.duration_minutes }} minute{{ 's' if proposal.duration_minutes != 1 }}{% else %}Notifier : {{ alert.description }}{% endif %}</h2>
-      <span class="ref">Dossier n° {{ proposal.id }} · règle {{ alert.rule_id }}</span>
-    </header>
-    <dl class="boxes">
-      <div class="box wide"><dt><span class="num">1</span>Alerte</dt><dd>{{ alert.description }}</dd></div>
-      <div class="box"><dt><span class="num">2</span>Niveau</dt><dd><span class="lvl"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="{{ 2.5 + alert.rule_level * 0.55 }}" fill="{{ '#c9191e' if verdict.label.value == 'true_positive' else '#000091' }}"></circle></svg>{{ alert.rule_level }}</span></dd></div>
-      <div class="box"><dt><span class="num">3</span>Source</dt><dd class="ip">{{ alert.srcip or 'Indisponible' }}</dd></div>
-      <div class="box"><dt><span class="num">4</span>Verdict</dt><dd>{{ verdict_tag(verdict.label, verdict.confidence) }}</dd></div>
-      <div class="box"><dt><span class="num">5</span>MITRE</dt><dd>{{ mitre(verdict.mitre_techniques, mitre_links) }}</dd></div>
-      <div class="box"><dt><span class="num">6</span>Reçue</dt><dd>{{ when(alert.timestamp) }}</dd></div>
-    </dl>
-    <div class="section">
-      <h3>Motif de l'agent</h3>
-      <p class="reason">{{ verdict.reason }}</p>
-      <p class="sub">Agent {{ alert.agent_name }}{% if alert.agent_id %} ({{ alert.agent_id }}){% endif %} · <a href="{{ url_for('alert_detail', alert_id=alert.id).path }}">Voir l'alerte complète</a></p>
-    </div>
-    <div class="section">{{ piece(alert.full_log) }}</div>
-    {% set warning = mismatch_warning(proposal, alert) %}
-    {% if warning|trim or card.blocked_until %}
-    <div class="section stack">
-      {{ warning }}
-      {% if card.blocked_until %}
-      <p class="warning">Adresse cible déjà bloquée jusqu'à <time datetime="{{ card.blocked_until.isoformat() }}">{{ card.blocked_until.strftime('%H:%M') }}</time> UTC.</p>
-      {% endif %}
-    </div>
-    {% endif %}
-
-    {% if card.related %}
-    <div class="section">
-      <h3>Autres alertes pour cette cible ({{ card.related|length }})</h3>
-      <ul class="related">
-        {% for related in card.related %}
-        <li>
-          <strong>{{ related.alert.description }}</strong>
-          <span class="sub">Règle {{ related.alert.rule_id }} · niveau {{ related.alert.rule_level }} · {{ when(related.alert.timestamp) }} · {{ verdict_tag(related.verdict.label, related.verdict.confidence) }}</span>
-          {{ mismatch_warning(related.proposal, related.alert) }}
-        </li>
-        {% endfor %}
-      </ul>
-    </div>
-    {% endif %}
-
-    <details class="section trace">
-      <summary>Outils appelés par l'agent{% if card.trace %} ({{ card.trace|length }}){% endif %}</summary>
-      {% if card.trace %}
-      <ol>
-        {% for step in card.trace %}
-        <li>
-          <strong>{{ step.name }}</strong>{% if step.is_error %} · erreur{% endif %}{% if step.cached %} · en cache{% endif %}{% if step.outcome %} · {{ step.outcome|replace('_', ' ') }}{% endif %}
-          <pre>Arguments : {{ step.arguments|tojson(indent=2) }}
+  {% if cards %}
+  <nav class="index" aria-label="Dossiers à viser">
+    <ol>
+      {% for card in cards %}
+      <li>
+        <a href="#dossier-{{ card.proposal.id }}">
+          <span class="index-top"><span class="no">{{ case_no(card.proposal.id) }}</span><span class="age">{{ card.proposal.created_at|ago }}</span></span>
+          <strong>{{ title(card.proposal, card.alert) }}</strong>
+          {{ journey(card.alert.timestamp, card.proposal.created_at, 'PENDING', card.proposal.action) }}
+          <span class="chips">{{ flags(card) }}</span>
+        </a>
+      </li>
+      {% endfor %}
+    </ol>
+  </nav>
+  <div class="files">
+    {% for card in cards %}
+    {% set proposal = card.proposal %}
+    {% set alert = card.alert %}
+    {% set verdict = card.verdict %}
+    <article class="card file" id="dossier-{{ proposal.id }}" aria-labelledby="proposal-{{ proposal.id }}">
+      <header class="file-head">
+        <h2 id="proposal-{{ proposal.id }}"><span class="no">{{ case_no(proposal.id) }}</span> {{ title(proposal, alert) }}</h2>
+        {{ journey(alert.timestamp, proposal.created_at, 'PENDING', proposal.action, large=True) }}
+      </header>
+      <div class="file-body">
+        <div class="evidence">
+          <dl class="facts">
+            <div class="fact"><dt>Niveau Wazuh</dt><dd>{{ level(alert.rule_level, verdict.label.value == 'true_positive') }}</dd></div>
+            <div class="fact"><dt>Source</dt><dd class="mono">{{ alert.srcip or 'Indisponible' }}</dd></div>
+            <div class="fact"><dt>Verdict</dt><dd>{{ verdict_tag(verdict.label, verdict.confidence) }}</dd></div>
+            <div class="fact"><dt>MITRE ATT&amp;CK</dt><dd>{{ mitre(verdict.mitre_techniques, mitre_links) }}</dd></div>
+          </dl>
+          <p class="alert-line">Règle {{ alert.rule_id }} · {{ alert.description }} · agent {{ alert.agent_name }}{% if alert.agent_id %} ({{ alert.agent_id }}){% endif %} · reçue {{ when(alert.timestamp) }}</p>
+          {{ piece(alert.full_log) }}
+          {{ mismatch_warning(proposal, alert) }}
+          {% if card.blocked_until %}
+          <p class="warning">Adresse cible déjà bloquée jusqu'à <time datetime="{{ card.blocked_until.isoformat() }}">{{ card.blocked_until.strftime('%H:%M') }}</time> UTC.</p>
+          {% endif %}
+          {% if card.related %}
+          <section class="related" aria-label="Autres alertes pour cette cible">
+            <h3>Autres alertes pour cette cible ({{ card.related|length }})</h3>
+            <ul>
+              {% for related in card.related %}
+              <li>
+                <strong>{{ related.alert.description }}</strong>
+                <span class="sub">Règle {{ related.alert.rule_id }} · niveau {{ related.alert.rule_level }} · {{ when(related.alert.timestamp) }} · {{ verdict_tag(related.verdict.label, related.verdict.confidence) }}</span>
+                {{ mismatch_warning(related.proposal, related.alert) }}
+              </li>
+              {% endfor %}
+            </ul>
+          </section>
+          {% endif %}
+          <details class="trace">
+            <summary>Outils appelés par l'agent{% if card.trace %} ({{ card.trace|length }}){% endif %}</summary>
+            {% if card.trace %}
+            <ol>
+              {% for step in card.trace %}
+              <li>
+                <strong>{{ step.name }}</strong>{% if step.is_error %} · erreur{% endif %}{% if step.cached %} · en cache{% endif %}{% if step.outcome %} · {{ step.outcome|replace('_', ' ') }}{% endif %}
+                <pre>Arguments : {{ step.arguments|tojson(indent=2) }}
 Résultat : {{ step.result|tojson(indent=2) }}</pre>
-        </li>
-        {% endfor %}
-      </ol>
-      {% else %}
-      <p>Aucune trace d'outil enregistrée.</p>
-      {% endif %}
-    </details>
-
-    <div class="visa">
-      <p class="budget">
-        <span>Outils {{ card.trace|length }}/{{ max_tool_steps }}</span>
-        <span class="meter" aria-hidden="true"><span class="fill-{{ [card.trace|length, max_tool_steps]|min }}"></span></span>
-        <span>· proposé {{ proposal.created_at|ago }}</span>
-      </p>
-      {% if user.can_decide %}
-      <div class="actions">
-        {% for decision in ('reject', 'approve') if decision == 'reject' or not card.blocked_until %}
-        <form method="post" aria-labelledby="{{ decision }}-{{ proposal.id }} proposal-{{ proposal.id }}"
-              action="{{ url_for('approval_decision', proposal_id=proposal.id, decision=decision).path }}">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token(proposal.id, decision) }}">
-          <input type="hidden" name="group" value="{{ card.group_ids|join(',') }}">
-          <button type="submit" class="{{ decision }}" id="{{ decision }}-{{ proposal.id }}">{{ 'Approuver' if decision == 'approve' else 'Rejeter' }}</button>
-        </form>
-        {% endfor %}
+              </li>
+              {% endfor %}
+            </ol>
+            {% else %}
+            <p class="sub">Aucune trace d'outil enregistrée.</p>
+            {% endif %}
+          </details>
+        </div>
+        <aside class="why">
+          <h3>Motif de l'agent</h3>
+          <p class="reason">{{ verdict.reason }}</p>
+          <h3>Outils appelés</h3>
+          <div class="meter" aria-hidden="true"><span class="fill-{{ [card.trace|length, max_tool_steps]|min }}"></span></div>
+          <p class="sub">{{ card.trace|length }} / {{ max_tool_steps }}{% if card.trace %} · {{ card.trace|map(attribute='name')|unique|join(', ') }}{% endif %}</p>
+          <p class="sub"><a href="{{ url_for('alert_detail', alert_id=alert.id).path }}">Voir l'alerte complète</a></p>
+        </aside>
       </div>
-      {% else %}
-      <p class="sub">Lecture seule : ce compte ne peut pas viser.</p>
-      {% endif %}
-    </div>
-  </article>
+      <footer class="visa">
+        <p class="sub"><span class="no">{{ case_no(proposal.id) }}</span> · proposé {{ proposal.created_at|ago }}. Votre décision est enregistrée avec votre nom.</p>
+        {% if user.can_decide %}
+        <div class="actions">
+          {% for decision in ('reject', 'approve') if decision == 'reject' or not card.blocked_until %}
+          <form method="post" aria-labelledby="{{ decision }}-{{ proposal.id }} proposal-{{ proposal.id }}"
+                action="{{ url_for('approval_decision', proposal_id=proposal.id, decision=decision).path }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token(proposal.id, decision) }}">
+            <input type="hidden" name="group" value="{{ card.group_ids|join(',') }}">
+            <button type="submit" class="{{ decision }}" id="{{ decision }}-{{ proposal.id }}">{{ 'Approuver' if decision == 'approve' else 'Rejeter' }}</button>
+          </form>
+          {% endfor %}
+        </div>
+        {% else %}
+        <p class="sub">Lecture seule : ce compte ne peut pas viser.</p>
+        {% endif %}
+      </footer>
+    </article>
+    {% endfor %}
+  </div>
   {% else %}
   <p class="empty">Aucun dossier n'attend de visa. Les nouvelles propositions de l'agent apparaissent ici automatiquement.</p>
-  {% endfor %}
+  {% endif %}
 </div>

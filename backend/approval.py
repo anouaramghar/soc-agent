@@ -78,27 +78,31 @@ def _decide(
     if proposal is None:
         return (
             409,
-            f"Le dossier n° {proposal_id} n'attend plus de visa, ou son groupe a changé. "
+            f"Le dossier SOC-{proposal_id:04d} n'attend plus de visa, ou son groupe a changé. "
             "Relire la file actualisée.",
         )
     if status == ProposalStatus.REJECTED:
-        return 200, f"Dossier n° {proposal_id} rejeté."
+        return 200, f"Dossier SOC-{proposal_id:04d} rejeté."
     if proposal.action == Action.NOTIFY:
-        return 200, f"Notification n° {proposal_id} approuvée et inscrite au journal d'audit."
+        return 200, f"Notification SOC-{proposal_id:04d} approuvée et inscrite au journal d'audit."
 
     try:
         executor.execute_block(proposal_id)
     except executor.ExecutorError as error:
-        return 422, f"Dossier n° {proposal_id} approuvé. L'exécuteur a refusé le blocage : {error}"
+        return (
+            422,
+            f"Dossier SOC-{proposal_id:04d} approuvé. L'exécuteur a refusé le blocage : {error}",
+        )
     except Exception:
         log.exception("Executor failed for approved proposal %s", proposal_id)
         return (
             502,
-            f"Dossier n° {proposal_id} approuvé. L'exécuteur n'a pas pu confirmer le blocage.",
+            f"Dossier SOC-{proposal_id:04d} approuvé. L'exécuteur n'a pas pu confirmer le blocage.",
         )
     return (
         200,
-        f"Dossier n° {proposal_id} approuvé. Wazuh a appliqué le blocage de {proposal.target_ip}.",
+        f"Dossier SOC-{proposal_id:04d} approuvé. "
+        f"Wazuh a appliqué le blocage de {proposal.target_ip}.",
     )
 
 
