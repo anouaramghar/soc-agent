@@ -181,6 +181,22 @@
       "usage": "data center/hosting",
       "last_reported": "2026-12-14T19:52:00Z",
       "note": "WordPress botnet node: probes wp-login.php and xmlrpc.php, then brute-forces them."
+    },
+    "203.0.113.157": {
+      "reputation": "malicious",
+      "abuse_score": 93,
+      "reports": 38,
+      "categories": ["web-app-attack", "sql-injection"],
+      "usage": "data center/hosting",
+      "note": "Reported for UNION SELECT probes against search endpoints."
+    },
+    "203.0.113.158": {
+      "reputation": "malicious",
+      "abuse_score": 89,
+      "reports": 26,
+      "categories": ["web-app-attack", "sql-injection"],
+      "usage": "data center/hosting",
+      "note": "Reported for repeated SQL tautologies in search parameters."
     }
   }
 }
