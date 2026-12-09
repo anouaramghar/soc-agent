@@ -57,14 +57,14 @@ def test_worker_investigates_one_alert_at_a_time(tmp_path, monkeypatch):
             await running.wait()
             await post_alert(api, second)
             page = await api.get("/approval", auth=APPROVER)
-            assert "1 queued · 1 being investigated" in page.text
+            assert "1 en file · 1 en cours d'investigation" in page.text
             assert calls == [first["id"]]
 
             release.set()
             await app.state.queue.join()
             assert calls == [first["id"], second["id"]]
             fragment = await api.get("/approval/list", auth=APPROVER)
-            assert "0 queued · 0 being investigated" in fragment.text
+            assert "0 en file · 0 en cours d'investigation" in fragment.text
 
         assert app.state.worker_task.cancelled()
 

@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% from "_macros.html" import when, verdict_tag %}
+{% block title %}Alertes{% endblock %}
+{% block style %}
+    .filters { display: flex; flex-wrap: wrap; align-items: end; gap: 1rem 1.25rem; padding: 1rem 1.25rem; }
+    .filters .field { display: grid; gap: .3rem; }
+    .filters input { width: 12rem; }
+    .filters .actions-row { display: flex; gap: .75rem; align-items: center; }
+    .results { margin-top: 1.5rem; overflow-x: auto; border: 1px solid var(--rule); }
+    .results table { min-width: 52rem; }
+    .lvl { display: inline-flex; align-items: center; gap: .5rem; font-weight: 700; }
+    .lvl svg { flex: none; }
+    td.ip { font-family: var(--mono); }
+    td.when { white-space: nowrap; }
+    td.desc a { font-weight: 650; }
+    td.desc span { display: block; color: var(--muted); font-size: .875rem; }
+    .count-line { margin-top: .75rem; color: var(--muted); }
+{% endblock %}
+{% block main %}
+  <div class="page-head">
+    <h1>Alertes</h1>
+    <p>Les 200 plus récentes correspondant aux filtres.</p>
+  </div>
+  <form class="sheet filters" method="get" action="/alerts" aria-label="Filtrer les alertes">
+    <div class="field">
+      <label for="level">Niveau minimum</label>
+      <select id="level" name="level">
+        <option value="">Tous</option>
+        {% for n in [3, 5, 7, 10, 12] %}<option value="{{ n }}"{{ ' selected' if level == n }}>{{ n }} et plus</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="ip">Adresse source</label>
+      <input id="ip" name="ip" value="{{ ip }}" inputmode="decimal" spellcheck="false" placeholder="ex. 10.0.0.5">
+    </div>
+    <div class="field">
+      <label for="label">Verdict</label>
+      <select id="label" name="label">
+        <option value="">Tous</option>
+        {% for key, name in labels.items() %}<option value="{{ key }}"{{ ' selected' if label == key }}>{{ name }}</option>{% endfor %}
+        <option value="none"{{ ' selected' if label == 'none' }}>Non investiguée</option>
+      </select>
+    </div>
+    <div class="actions-row">
+      <button type="submit" class="btn primary">Filtrer</button>
+      {% if level is not none or ip or label %}<a href="/alerts">Effacer les filtres</a>{% endif %}
+    </div>
+  </form>
+
+  {% if rows %}
+  <div class="results">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Reçue (UTC)</th>
+          <th scope="col">Niveau</th>
+          <th scope="col">Alerte</th>
+          <th scope="col">Source</th>
+          <th scope="col">Verdict</th>
+          <th scope="col">Action proposée</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+        {% set r = 2.5 + row.rule_level * 0.55 %}
+        <tr>
+          <td class="when">{{ when(row.timestamp) }}</td>
+          <td><span class="lvl"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="{{ r }}" fill="{{ '#c9191e' if row.label == 'true_positive' else '#000091' }}"></circle></svg>{{ row.rule_level }}</span></td>
+          <td class="desc"><a href="{{ url_for('alert_detail', alert_id=row.id).path }}">{{ row.description }}</a><span>Règle {{ row.rule_id }} · {{ row.agent_name }}</span></td>
+          <td class="ip">{{ row.srcip or '—' }}</td>
+          <td>{{ verdict_tag(row.label, row.confidence) }}</td>
+          <td>{{ actions[row.action] if row.action else '—' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="count-line">{{ rows|length }} alerte{{ 's' if rows|length != 1 }} affichée{{ 's' if rows|length != 1 }}.</p>
+  {% else %}
+  <p class="empty results">Aucune alerte ne correspond à ces filtres.</p>
+  {% endif %}
+{% endblock %}

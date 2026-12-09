@@ -144,20 +144,20 @@ def test_pending_card_displays_escaped_alert_verdict_and_trace(client, database)
     response = client.get("/approval", auth=AUTH)
     assert response.status_code == 200
     page = response.text
-    assert f"Proposal #{pending_id}" in page
-    assert f"Proposal #{decided_id}" not in page
-    assert f"Proposal #{stale_id}" not in page
-    assert "1 pending" in page
+    assert f"Dossier n° {pending_id} ·" in page
+    assert f"Dossier n° {decided_id} ·" not in page
+    assert f"Dossier n° {stale_id} ·" not in page
+    assert "1 à viser" in page
     assert "<img" not in page and "<script>" not in page and "<em>" not in page
     assert "&lt;img src=x onerror=&#34;alert(1)&#34;&gt;" in page
     assert "target &lt;script&gt; (001)" in page
     assert "&lt;em&gt;model text&lt;/em&gt;" in page
-    assert all(value in page for value in ("5712", "94%", "True positive", "1 minute", "20:00:00"))
+    assert all(value in page for value in ("5712", "94 %", "Attaque", "1 minute", "20:00:00"))
     assert 'href="https://attack.mitre.org/techniques/T1110/"' in page
     assert 'href="javascript:' not in page
     assert "lookup_ip" in page and r"\u003cscript\u003ealert(1)" in page
-    assert "Possible prompt injection" not in page
-    assert "unblock" not in page.lower()
+    assert "Injection possible" not in page
+    assert "unblock" not in page.lower() and "débloquer" not in page.lower()
 
     assert "HttpOnly" in response.headers["set-cookie"]
     assert "SameSite=strict" in response.headers["set-cookie"]
@@ -169,8 +169,8 @@ def test_pending_card_displays_escaped_alert_verdict_and_trace(client, database)
 def test_mismatched_block_target_has_warning(client, database, source):
     queue(database, source=source, target="198.51.100.22")
     page = client.get("/approval", auth=AUTH).text
-    assert "Possible prompt injection" in page
-    assert f"differs from the alert source IP ({source or 'unavailable'})" in page
+    assert "Injection possible" in page
+    assert f"diffère de l'adresse source de l'alerte ({source or 'indisponible'})" in page
     assert "198.51.100.22" in page
 
 
@@ -183,15 +183,15 @@ def test_block_card_groups_three_alerts_with_newest_first(client, database):
 
     page = client.get("/approval/list", auth=AUTH).text
     assert page.count("<article ") == 1
-    assert f"Proposal #{newest} · SSH failures on newest" in page
+    assert f"Dossier n° {newest} · règle 5763" in page
     assert page.count('class="approve"') == page.count('class="reject"') == 1
-    assert page.count("True positive</strong> · 94% confidence") == 3
-    assert page.count("2026-12-08 20:00:00+00:00") == 2
-    assert "SSH failures on older &lt;img" in page and "Rule 5503 · Level 10" in page
-    assert "SSH failures on other &lt;img" in page and "Rule 5760 · Level 10" in page
-    assert page.count("Possible prompt injection") == 2
-    assert "differs from the alert source IP (198.51.100.22)" in page
-    assert "differs from the alert source IP (unavailable)" in page
+    assert page.count("Attaque · 94 %") == 3
+    assert page.count('datetime="2026-12-08T20:00:00+00:00"') == 2
+    assert "SSH failures on older &lt;img" in page and "Règle 5503 · niveau 10" in page
+    assert "SSH failures on other &lt;img" in page and "Règle 5760 · niveau 10" in page
+    assert page.count("Injection possible") == 2
+    assert "diffère de l'adresse source de l'alerte (198.51.100.22)" in page
+    assert "diffère de l'adresse source de l'alerte (indisponible)" in page
     assert "<img" not in page
 
     queue(database, "another-ip", target="198.51.100.99")
@@ -223,9 +223,9 @@ def test_approve_dispatches_once(client, database, dispatched):
     first = client.post(url, auth=AUTH, data={"csrf_token": csrf})
     second = client.post(url, auth=AUTH, data={"csrf_token": csrf})
     assert first.status_code == 200
-    assert "Wazuh accepted the block for 192.0.2.12" in first.text
+    assert "Wazuh a appliqué le blocage de 192.0.2.12" in first.text
     assert second.status_code == 409
-    assert "no longer pending review" in second.text
+    assert "n&#39;attend plus de visa" in second.text
     assert dispatched == [proposal_id]
 
 
@@ -294,7 +294,7 @@ def test_active_block_hides_approve_and_reject_still_works(client, database, dis
 
     page = client.get("/approval/list", auth=AUTH).text
     assert 'class="approve"' not in page
-    assert f'already blocked until <time datetime="{expires.isoformat()}">{expires:%H:%M}' in page
+    assert f'bloquée jusqu\'à <time datetime="{expires.isoformat()}">{expires:%H:%M}' in page
     response = client.post(
         f"/approval/{pending_id}/reject",
         auth=AUTH,
@@ -327,7 +327,7 @@ def test_active_block_rechecks_stale_post_and_approval_returns_at_expiry(
 
     response = client.post(f"/approval/{newest}/approve", auth=AUTH, data=data)
     assert response.status_code == 409
-    assert "already blocked until" in response.text
+    assert "déjà bloquée jusqu'à" in response.text
     assert dispatched == []
     with closing(db.connect(database)) as conn, conn:
         assert [p.id for p in db.list_reviewable_proposals(conn)] == [newest]
@@ -337,7 +337,7 @@ def test_active_block_rechecks_stale_post_and_approval_returns_at_expiry(
         )
 
     page = client.get("/approval/list", auth=AUTH).text
-    assert "already blocked until" not in page
+    assert "déjà bloquée jusqu'à" not in page
     assert form_token(page, newest, "approve") == data["csrf_token"]
 
 
@@ -365,9 +365,9 @@ def test_concurrent_decisions_have_one_winner(
     barrier = Barrier(2, timeout=5)
     original = db.decide_proposal_group
 
-    def decide_together(*args):
+    def decide_together(*args, **kwargs):
         barrier.wait()
-        return original(*args)
+        return original(*args, **kwargs)
 
     monkeypatch.setattr(db, "decide_proposal_group", decide_together)
 
@@ -395,8 +395,8 @@ def test_concurrent_decisions_have_one_winner(
 @pytest.mark.parametrize(
     ("decision", "target", "status", "message"),
     [
-        ("reject", "192.0.2.12", ProposalStatus.REJECTED, "rejected"),
-        ("approve", None, ProposalStatus.APPROVED, "recorded in the audit log"),
+        ("reject", "192.0.2.12", ProposalStatus.REJECTED, "rejeté"),
+        ("approve", None, ProposalStatus.APPROVED, "inscrite au journal d&#39;audit"),
     ],
 )
 def test_reject_or_approve_notification_never_dispatches(
@@ -419,7 +419,10 @@ def test_auth_and_csrf_refusals(client, database, dispatched):
     proposal_id = queue(database)
     second_id = queue(database, "alert-2", target="198.51.100.22")
     url = f"/approval/{proposal_id}/approve"
-    assert client.get("/approval").status_code == 401
+    # A browser without credentials is sent to the login page; a bad Basic header is refused.
+    anonymous = client.get("/approval", follow_redirects=False)
+    assert anonymous.status_code == 303
+    assert anonymous.headers["location"] == "/login"
     assert client.get("/approval", auth=(AUTH[0], "bad-secret")).status_code == 401
     assert client.post(url).status_code == 401
     page = client.get("/approval", auth=AUTH).text
@@ -458,7 +461,7 @@ def test_new_verdict_without_selected_proposal_cannot_dispatch_old_one(
 
     response = client.post(f"/approval/{proposal_id}/approve", auth=AUTH, data={"csrf_token": csrf})
     assert response.status_code == 409
-    assert "No proposals are awaiting review" in response.text
+    assert "Aucun dossier n'attend de visa" in response.text
     assert dispatched == []
 
 
@@ -477,7 +480,7 @@ def test_executor_refusal_on_page_keeps_decision(client, database, monkeypatch):
 
     assert response.status_code == 422
     assert 'class="notice error" role="alert"' in response.text
-    assert "Executor refused the block" in response.text
+    assert "L&#39;exécuteur a refusé le blocage" in response.text
     assert "Protected IP &lt;172.30.1.30&gt;" in response.text
     assert client.post(url, auth=AUTH, data={"csrf_token": csrf}).status_code == 409
     assert calls == [proposal_id]
@@ -549,7 +552,7 @@ def test_failed_dispatch_opens_no_block_window(client, database, monkeypatch):
     assert response.status_code == 422
     queue(database, "retry")
     page = client.get("/approval/list", auth=AUTH).text
-    assert "already blocked until" not in page
+    assert "déjà bloquée jusqu'à" not in page
     assert 'class="approve"' in page
 
 

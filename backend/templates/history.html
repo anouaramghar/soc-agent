@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% from "_macros.html" import when %}
+{% block title %}Historique{% endblock %}
+{% block style %}
+    .results { overflow-x: auto; border: 1px solid var(--rule); }
+    .results table { min-width: 50rem; }
+    td.ip { font-family: var(--mono); }
+    td.when { white-space: nowrap; }
+    .auto { display: block; color: var(--muted); font-size: .875rem; }
+    .ev { font-weight: 650; }
+    .ev.proposal_approved, .ev.block_succeeded { color: var(--green); }
+    .ev.block_failed { color: var(--red); }
+    .ev.proposal_rejected { color: var(--muted); }
+{% endblock %}
+{% block main %}
+  <div class="page-head">
+    <h1>Historique</h1>
+    <p>Les 100 derniers visas et résultats d'exécution, du plus récent au plus ancien.</p>
+  </div>
+  {% if entries %}
+  <div class="results">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Date (UTC)</th>
+          <th scope="col">Événement</th>
+          <th scope="col">Par</th>
+          <th scope="col">Action</th>
+          <th scope="col">Cible</th>
+          <th scope="col">Dossier</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for e in entries %}
+        <tr>
+          <td class="when">{{ when(e.time) }}</td>
+          <td><span class="ev {{ e.event }}">{{ e.label }}</span>{% if e.automatic %}<span class="auto">Automatique : {{ e.reason }}</span>{% endif %}</td>
+          <td>{{ e.by }}</td>
+          <td>{{ actions[e.action] if e.action else '—' }}</td>
+          <td class="ip">{{ e.target_ip or '—' }}</td>
+          <td>{% if e.alert_id %}<a href="{{ url_for('alert_detail', alert_id=e.alert_id).path }}">n° {{ e.proposal_id }}</a>{% else %}{{ e.proposal_id or '—' }}{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">Aucun visa ni blocage enregistré pour l'instant.</p>
+  {% endif %}
+{% endblock %}

@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Connexion{% endblock %}
+{% block style %}
+    .login { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 34rem); }
+    .login-side { background: var(--blue); color: #fff; padding: clamp(2rem, 6vw, 5rem); display: flex; flex-direction: column; justify-content: space-between; gap: 3rem; }
+    .login-side b { display: block; font-size: clamp(2rem, 4vw, 3.25rem); line-height: 1.05; font-weight: 800; letter-spacing: -.025em; }
+    .login-side p { max-width: 30rem; font-size: 1.125rem; color: #e1e1ff; margin-top: 1rem; }
+    .login-side ol { margin: 0; padding: 0; list-style: none; display: grid; gap: .9rem; max-width: 30rem; }
+    .login-side li { display: flex; gap: .8rem; align-items: baseline; }
+    .login-side .num { border-color: #fff; color: #fff; }
+    .login-main { display: grid; align-content: center; padding: 2rem clamp(1rem, 5vw, 4rem); }
+    .login-main .sheet { width: 100%; }
+    .login-main form { display: grid; gap: 1.1rem; padding: 1.5rem 1.25rem 1.5rem; }
+    .field { display: grid; gap: .35rem; }
+    .field input { width: 100%; }
+    .login-main .btn { width: 100%; margin-top: .25rem; }
+    .login-main .notice { margin: 0; }
+    .login-foot { margin-top: 1rem; color: var(--muted); font-size: .875rem; }
+    @media (max-width: 52rem) {
+      .login { grid-template-columns: 1fr; }
+      .login-side { gap: 1.5rem; }
+      .login-side ol { display: none; }
+    }
+{% endblock %}
+{% block body %}
+<div class="login">
+  <section class="login-side" aria-label="Présentation">
+    <div>
+      <b>Agent SOC IA</b>
+      <p>L'agent trie les alertes Wazuh et propose une réponse. Aucune action ne part sans le visa d'un analyste.</p>
+    </div>
+    <ol>
+      <li><span class="num">1</span>Wazuh détecte et transmet l'alerte.</li>
+      <li><span class="num">2</span>L'agent enquête et rend un verdict.</li>
+      <li><span class="num">3</span>Vous visez : approuver ou rejeter.</li>
+    </ol>
+  </section>
+  <main class="login-main" id="contenu">
+    <div class="sheet">
+      <header><h1 class="h2">Connexion analyste</h1></header>
+      <form method="post" action="/login">
+        <input type="hidden" name="csrf_token" value="{{ login_csrf }}">
+        <input type="hidden" name="next" value="{{ next }}">
+        {% if error %}
+        <p class="notice error" role="alert">{{ error }}</p>
+        {% endif %}
+        <div class="field">
+          <label for="username">Identifiant</label>
+          <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
+        </div>
+        <div class="field">
+          <label for="password">Mot de passe</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required>
+        </div>
+        <button type="submit" class="btn primary">Se connecter</button>
+      </form>
+    </div>
+    <p class="login-foot">Session de 8 heures. Cinq échecs en cinq minutes bloquent temporairement les tentatives.</p>
+  </main>
+</div>
+{% endblock %}

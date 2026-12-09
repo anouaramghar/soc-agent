@@ -1,58 +1,56 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Response approvals · SOC agent</title>
-  <style nonce="{{ page_nonce }}">
-    * { box-sizing: border-box; }
-    body { margin: 0; background: #f2f5f8; color: #192738; font: 1rem/1.55 system-ui, sans-serif; }
-    main { width: min(52rem, 100% - 2rem); margin: 2.5rem auto 4rem; }
-    header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .35rem 1rem; align-items: baseline; }
-    h1, h2, h3, p { margin: 0; }
-    h1 { font-size: clamp(1.625rem, 1.25rem + 2vw, 2.125rem); line-height: 1.2; }
-    h2 { font-size: 1.3125rem; line-height: 1.3; text-wrap: balance; }
-    h3 { font-size: 1rem; }
-    #approval-status, dt { color: #485970; }
-    #approval-status { margin-block-start: .35rem; }
-    article, .empty { background: #fff; border: 1px solid #cbd5e1; border-radius: .65rem; }
-    article, .notice, .empty { margin-block-start: 1.25rem; padding: clamp(.85rem, 3vw, 1.4rem); }
-    article { display: grid; gap: 1rem; overflow-wrap: anywhere; }
-    dl { display: flex; flex-wrap: wrap; gap: .5rem 1.75rem; margin: .45rem 0 0; }
-    dt { font-size: .875rem; }
-    dd { margin: 0; }
-    section > p { margin-block-start: .35rem; }
-    a { color: #154e91; text-underline-offset: .15em; }
-    .notice { background: #e5f5ed; border-inline-start: .25rem solid #237447; }
-    .warning { background: #fff1d8; border-inline-start: .25rem solid #a65b00; padding: .75rem; }
-    .error { background: #fbe9e9; border-inline-start-color: #af3b3b; }
-    .actions { display: flex; flex-wrap: wrap; gap: .65rem; }
-    button {
-      min-height: 48px; padding: .4rem 1.05rem; border: 1px solid #566981; border-radius: .35rem;
-      background: white; color: #192738; font: inherit; font-weight: 600; cursor: pointer;
+{% extends "base.html" %}
+{% block title %}À viser{% endblock %}
+{% block style %}
+    .queue-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: .5rem 2rem; padding-bottom: 1rem; border-bottom: 2px solid var(--blue); margin-bottom: 1.5rem; }
+    .count { display: flex; align-items: baseline; gap: .75rem; color: var(--blue); }
+    .count b { font-size: clamp(3.5rem, 7vw, 5.5rem); line-height: .9; font-weight: 800; letter-spacing: -.03em; }
+    .count span { font-size: 1.75rem; font-weight: 700; color: var(--ink); }
+    #approval-status { color: var(--muted); }
+    #approval-list { display: grid; gap: 1.5rem; }
+    .file .boxes { grid-template-columns: minmax(0, 2.2fr) repeat(5, minmax(0, 1fr)); }
+    .file .box { padding-left: 1rem; padding-right: 1rem; }
+    .file .box dd.ip { white-space: nowrap; }
+    @media (max-width: 84rem) { .file .boxes { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    .sub { color: var(--muted); font-size: .9375rem; margin-top: .35rem; }
+    .stack { display: grid; gap: .75rem; }
+    .related { margin: 0; padding: 0; list-style: none; display: grid; gap: .6rem; }
+    .related li { padding-left: .9rem; border-left: 1px solid var(--rule); }
+    .related .sub { display: block; margin-top: .15rem; }
+    .trace summary { cursor: pointer; font-weight: 700; color: var(--blue); min-height: 2rem; display: flex; align-items: center; }
+    .trace ol { margin: .5rem 0 0; padding-left: 1.5rem; display: grid; gap: .75rem; }
+    .trace pre { margin: .35rem 0 0; padding: .6rem .8rem; background: var(--ground); border: 1px solid var(--rule-soft); white-space: pre-wrap; overflow-wrap: anywhere; font-size: .8125rem; max-height: 18rem; overflow: auto; }
+    .visa { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; padding: 1rem 1.25rem; background: var(--blue-soft); border-top: 1px solid var(--rule); }
+    .budget { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; color: var(--muted); font-size: .9375rem; }
+    .budget > span:first-child { color: var(--ink); font-weight: 650; }
+    .meter { display: inline-flex; width: 6rem; height: .5rem; border: 1px solid var(--blue); background: var(--paper); }
+    .meter span { display: block; height: 100%; background: var(--blue); }
+    .meter .fill-0 { width: 0; } .meter .fill-1 { width: 25%; } .meter .fill-2 { width: 50%; } .meter .fill-3 { width: 75%; } .meter .fill-4 { width: 100%; }
+    .actions { display: flex; gap: .75rem; }
+    .actions form { margin: 0; }
+    .actions button { min-height: 3rem; min-width: 10rem; padding: .5rem 1.25rem; font: 700 1.0625rem var(--font); cursor: pointer; border: 2px solid var(--blue); }
+    /* The visa: both answers carry the same weight, so the page never nudges toward approval. */
+    .actions .reject, .actions .approve { background: var(--paper); color: var(--blue); }
+    .actions .reject:hover, .actions .approve:hover { background: var(--blue); color: #fff; }
+    .lvl { display: inline-flex; align-items: center; gap: .5rem; }
+    @media (max-width: 40rem) {
+      .file .boxes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .file .box.wide { grid-column: 1 / -1; }
+      .actions { width: 100%; }
+      .actions form { flex: 1; }
+      .actions button { width: 100%; min-width: 0; }
     }
-    .approve { background: #1a4272; border-color: #1a4272; color: white; }
-    :focus-visible { outline: 3px solid #1364b1; outline-offset: 3px; }
-    summary { min-height: 48px; align-content: center; font-weight: 600; cursor: pointer; }
-    pre { margin: .35rem 0 .75rem; padding: .65rem; background: #eff3f7; white-space: pre-wrap; }
-    ol { margin: .3rem 0 0; padding-inline-start: 1.5rem; }
-    .related-alerts { margin: .35rem 0 0; padding-inline-start: 1.5rem; }
-    .related-alerts li + li, .related-alerts .warning { margin-block-start: .5rem; }
-    time, code { font-variant-numeric: tabular-nums; }
-  </style>
-</head>
-<body>
-<main>
-  <header>
-    <h1>Response approvals</h1>
-  </header>
+{% endblock %}
+{% block main %}
   {% if message %}
   <p class="notice{% if failed %} error{% endif %}" role="{{ 'alert' if failed else 'status' }}">{{ message }}</p>
   {% endif %}
   {% include "approval_list.html" %}
-</main>
+{% endblock %}
+{% block script %}
 <script nonce="{{ page_nonce }}">
   const statusLine = document.querySelector('#approval-status');
+  const count = document.querySelector('#pending-count');
+  const badge = document.querySelector('#pending-badge');
   const list = document.querySelector('#approval-list');
 
   async function refreshQueue() {
@@ -68,8 +66,9 @@
       const template = document.createElement('template');
       template.innerHTML = await response.text();
       const updatedStatus = template.content.querySelector('#approval-status');
+      const updatedCount = template.content.querySelector('#pending-count');
       const updatedList = template.content.querySelector('#approval-list');
-      if (!updatedStatus || !updatedList) return;
+      if (!updatedStatus || !updatedList || !updatedCount) return;
       if (statusLine.textContent !== updatedStatus.textContent) {
         statusLine.textContent = updatedStatus.textContent;
       }
@@ -77,6 +76,9 @@
       if (list.contains(document.activeElement) || list.querySelector('details[open]')) return;
       if (list.innerHTML !== updatedList.innerHTML) {
         list.replaceChildren(...updatedList.childNodes);
+        count.textContent = updatedCount.textContent;
+        count.nextElementSibling.textContent = updatedCount.nextElementSibling.textContent;
+        if (badge) badge.textContent = updatedCount.textContent;
       }
     } catch {
       // Keep the current controls usable and retry after a temporary connection failure.
@@ -87,5 +89,4 @@
 
   window.setTimeout(refreshQueue, 5000);
 </script>
-</body>
-</html>
+{% endblock %}

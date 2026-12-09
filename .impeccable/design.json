@@ -1,0 +1,520 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-09T00:00:00Z",
+  "title": "Design System: Agent SOC IA",
+  "extensions": {
+    "colorMeta": {
+      "bleu-administration": {
+        "role": "primary",
+        "displayName": "Bleu administration",
+        "canonical": "#000091",
+        "tonalRamp": [
+          "#10103c",
+          "#131377",
+          "#0d0dba",
+          "#0707fe",
+          "#5151f0",
+          "#9393ec",
+          "#c7c7f0",
+          "#ececf8"
+        ]
+      },
+      "bleu-hover": {
+        "role": "primary",
+        "displayName": "Bleu vif",
+        "canonical": "#1212ff",
+        "tonalRamp": [
+          "#10103c",
+          "#131377",
+          "#0d0dba",
+          "#0707fe",
+          "#5151f0",
+          "#9393ec",
+          "#c7c7f0",
+          "#ececf8"
+        ]
+      },
+      "bleu-file-header": {
+        "role": "primary",
+        "displayName": "Bleu en-tête",
+        "canonical": "#e3e3fd",
+        "tonalRamp": [
+          "#131339",
+          "#1a1a70",
+          "#1919ae",
+          "#1717ed",
+          "#5c5ce6",
+          "#9999e6",
+          "#cacaed",
+          "#ededf7"
+        ]
+      },
+      "bleu-visa-wash": {
+        "role": "primary",
+        "displayName": "Bleu lavis",
+        "canonical": "#f2f2fe",
+        "tonalRamp": [
+          "#131339",
+          "#1a1a70",
+          "#1919ad",
+          "#1818ec",
+          "#5c5ce5",
+          "#9999e6",
+          "#cacaed",
+          "#ededf7"
+        ]
+      },
+      "rail-hover": {
+        "role": "primary",
+        "displayName": "Bleu rail survol",
+        "canonical": "#1b1ba3",
+        "tonalRamp": [
+          "#161636",
+          "#212169",
+          "#2626a1",
+          "#2a2ada",
+          "#6868da",
+          "#9f9fdf",
+          "#cdcdea",
+          "#eeeef6"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Encre",
+        "canonical": "#1e1e1e",
+        "tonalRamp": [
+          "#262626",
+          "#454545",
+          "#636363",
+          "#828282",
+          "#a1a1a1",
+          "#bfbfbf",
+          "#dbdbdb",
+          "#f2f2f2"
+        ]
+      },
+      "muted-ink": {
+        "role": "neutral",
+        "displayName": "Encre grise",
+        "canonical": "#555555",
+        "tonalRamp": [
+          "#262626",
+          "#454545",
+          "#636363",
+          "#828282",
+          "#a1a1a1",
+          "#bfbfbf",
+          "#dbdbdb",
+          "#f2f2f2"
+        ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Papier",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#262626",
+          "#454545",
+          "#636363",
+          "#828282",
+          "#a1a1a1",
+          "#bfbfbf",
+          "#dbdbdb",
+          "#f2f2f2"
+        ]
+      },
+      "ground": {
+        "role": "neutral",
+        "displayName": "Fond",
+        "canonical": "#f4f4f6",
+        "tonalRamp": [
+          "#242428",
+          "#40404a",
+          "#5b5b6c",
+          "#76768e",
+          "#9999a9",
+          "#bbbbc4",
+          "#d9d9dd",
+          "#f2f2f3"
+        ]
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "Filet",
+        "canonical": "#c8c8cd",
+        "tonalRamp": [
+          "#252527",
+          "#424247",
+          "#5f5f68",
+          "#7c7c88",
+          "#9d9da4",
+          "#bdbdc1",
+          "#dadadc",
+          "#f2f2f3"
+        ]
+      },
+      "rule-soft": {
+        "role": "neutral",
+        "displayName": "Filet doux",
+        "canonical": "#e3e3e8",
+        "tonalRamp": [
+          "#242428",
+          "#40404a",
+          "#5b5b6c",
+          "#76768e",
+          "#9999a8",
+          "#bbbbc4",
+          "#d9d9dd",
+          "#f2f2f3"
+        ]
+      },
+      "field-stroke": {
+        "role": "neutral",
+        "displayName": "Trait de champ",
+        "canonical": "#8a8a93",
+        "tonalRamp": [
+          "#252527",
+          "#434347",
+          "#606067",
+          "#7d7d87",
+          "#9d9da4",
+          "#bdbdc1",
+          "#dadadc",
+          "#f2f2f2"
+        ]
+      },
+      "attack-red": {
+        "role": "semantic",
+        "displayName": "Rouge attaque",
+        "canonical": "#c9191e",
+        "tonalRamp": [
+          "#381516",
+          "#6c1e20",
+          "#a72024",
+          "#e22227",
+          "#df6366",
+          "#e29c9e",
+          "#ebcccc",
+          "#f7eeee"
+        ]
+      },
+      "attack-red-tint": {
+        "role": "semantic",
+        "displayName": "Rouge attaque, teinte",
+        "canonical": "#fdeeee",
+        "tonalRamp": [
+          "#381515",
+          "#6c1d1d",
+          "#a81f1f",
+          "#e42121",
+          "#e06262",
+          "#e29c9c",
+          "#ebcbcb",
+          "#f7eeee"
+        ]
+      },
+      "injection-mark": {
+        "role": "semantic",
+        "displayName": "Surlignage injection",
+        "canonical": "#ffd6d6",
+        "tonalRamp": [
+          "#3c1010",
+          "#771313",
+          "#ba0d0d",
+          "#fe0707",
+          "#f05151",
+          "#ec9393",
+          "#f0c7c7",
+          "#f8ecec"
+        ]
+      },
+      "suspicious-amber": {
+        "role": "semantic",
+        "displayName": "Ambre suspect",
+        "canonical": "#8f3b00",
+        "tonalRamp": [
+          "#3c2210",
+          "#773c13",
+          "#ba540d",
+          "#fe6c07",
+          "#f09351",
+          "#ecb793",
+          "#f0d8c7",
+          "#f8f1ec"
+        ]
+      },
+      "suspicious-amber-tint": {
+        "role": "semantic",
+        "displayName": "Ambre suspect, teinte",
+        "canonical": "#fff1e0",
+        "tonalRamp": [
+          "#3c2810",
+          "#774a13",
+          "#ba6c0d",
+          "#fe8e07",
+          "#f0a851",
+          "#ecc493",
+          "#f0ddc7",
+          "#f8f3ec"
+        ]
+      },
+      "suspicious-amber-mark": {
+        "role": "semantic",
+        "displayName": "Ambre suspect, graphique",
+        "canonical": "#c46a1b",
+        "tonalRamp": [
+          "#372515",
+          "#6b421f",
+          "#a55f22",
+          "#e07c24",
+          "#dd9d64",
+          "#e1bd9d",
+          "#ebdacc",
+          "#f7f2ee"
+        ]
+      },
+      "benign-green": {
+        "role": "semantic",
+        "displayName": "Vert bénin",
+        "canonical": "#18753c",
+        "tonalRamp": [
+          "#183523",
+          "#24663d",
+          "#2b9c57",
+          "#31d370",
+          "#6cd595",
+          "#a2ddb9",
+          "#cee9d8",
+          "#eef6f1"
+        ]
+      },
+      "benign-green-tint": {
+        "role": "semantic",
+        "displayName": "Vert bénin, teinte",
+        "canonical": "#e7f4ec",
+        "tonalRamp": [
+          "#1e2e24",
+          "#325741",
+          "#43845c",
+          "#54b077",
+          "#83be9a",
+          "#afd0bb",
+          "#d4e3da",
+          "#f0f4f2"
+        ]
+      },
+      "notify-blue-mark": {
+        "role": "data",
+        "displayName": "Bleu notifier, graphique",
+        "canonical": "#6a6af4",
+        "tonalRamp": [
+          "#131339",
+          "#1a1a70",
+          "#1919ae",
+          "#1818ed",
+          "#5c5ce5",
+          "#9999e6",
+          "#cacaed",
+          "#ededf7"
+        ]
+      },
+      "ignore-grey-mark": {
+        "role": "data",
+        "displayName": "Gris ignorer, graphique",
+        "canonical": "#9a9aa3",
+        "tonalRamp": [
+          "#252527",
+          "#434347",
+          "#5f5f67",
+          "#7c7c88",
+          "#9d9da4",
+          "#bdbdc1",
+          "#dadadc",
+          "#f2f2f3"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Pending count on the queue only."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Page h1 above the 2px blue rule."
+      },
+      "figure": {
+        "displayName": "Figure",
+        "purpose": "Big numbers inside numbered boxes."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Sheet headers."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Reading text, box values at 650."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Box labels and table heads, muted."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Raw logs, IPs, tool traces, ids."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "settle",
+        "value": ".6s cubic-bezier(.16, 1, .3, 1)",
+        "purpose": "Fresh row background fades from blue tint; only under prefers-reduced-motion: no-preference."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "approval-3col",
+        "value": "84rem"
+      },
+      {
+        "name": "dashboard-stack",
+        "value": "70rem"
+      },
+      {
+        "name": "rail-topbar",
+        "value": "60rem"
+      },
+      {
+        "name": "login-stack",
+        "value": "52rem"
+      },
+      {
+        "name": "narrow",
+        "value": "40rem"
+      }
+    ],
+    "severityRamp": {
+      "formula": "r = 2.5 + level * 0.55",
+      "viewBox": "24px circle; dashboard adds white 1.5px stroke and red ring at r + 3.5 for flagged pieces",
+      "fill": "#c9191e when judged attack, #000091 otherwise"
+    }
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Single affirmative action outside the visa (Se connecter, Filtrer).",
+      "html": "<button class=\"ds-btn-primary\">Se connecter</button>",
+      "css": ".ds-btn-primary { min-height: 3rem; min-width: 9.5rem; padding: .5rem 1.25rem; border: 2px solid #000091; border-radius: 0; background: #000091; color: #fff; font-weight: 650; font-size: 1rem; font-family: var(--font, \"Public Sans\", \"Segoe UI\", system-ui, sans-serif); cursor: pointer; } .ds-btn-primary:hover { background: #1212ff; border-color: #1212ff; } .ds-btn-primary:focus-visible { outline: 3px solid #1212ff; outline-offset: 2px; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Neutral command on paper.",
+      "html": "<button class=\"ds-btn\">Annuler</button>",
+      "css": ".ds-btn { min-height: 3rem; min-width: 9.5rem; padding: .5rem 1.25rem; border: 2px solid #1e1e1e; border-radius: 0; background: #fff; color: #1e1e1e; font-weight: 650; font-size: 1rem; font-family: var(--font, \"Public Sans\", \"Segoe UI\", system-ui, sans-serif); cursor: pointer; } .ds-btn:hover { background: #f4f4f6; } .ds-btn:focus-visible { outline: 3px solid #1212ff; outline-offset: 2px; }"
+    },
+    {
+      "name": "Visa strip",
+      "kind": "custom",
+      "refersTo": "button-visa",
+      "description": "Closes every file: tool budget and age, then Rejeter and Approuver at equal weight.",
+      "html": "<div class=\"ds-visa\"><p class=\"ds-budget\"><span>Outils 3/4</span><span class=\"ds-meter\"><span></span></span><span>· proposé il y a 19 min</span></p><div class=\"ds-actions\"><button class=\"reject\">Rejeter</button><button class=\"approve\">Approuver</button></div></div>",
+      "css": ".ds-visa { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; padding: 1rem 1.25rem; background: #f2f2fe; border-top: 1px solid #c8c8cd; font-family: var(--font, \"Public Sans\", \"Segoe UI\", system-ui, sans-serif); } .ds-budget { margin: 0; display: flex; align-items: center; gap: .6rem; color: #555; font-size: .9375rem; } .ds-budget > span:first-child { color: #1e1e1e; font-weight: 650; } .ds-meter { display: inline-flex; width: 6rem; height: .5rem; border: 1px solid #000091; background: #fff; } .ds-meter span { width: 75%; background: #000091; } .ds-actions { display: flex; gap: .75rem; } .ds-actions button { min-height: 3rem; min-width: 10rem; padding: .5rem 1.25rem; font: 700 1.0625rem \"Public Sans\", system-ui, sans-serif; border: 2px solid #000091; border-radius: 0; background: #fff; color: #000091; cursor: pointer; } .ds-actions button:hover { background: #000091; color: #fff; } .ds-actions button:focus-visible { outline: 3px solid #1212ff; outline-offset: 2px; }"
+    },
+    {
+      "name": "Input field",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "Labelled field with an ink baseline.",
+      "html": "<label class=\"ds-field\"><span>Identifiant</span><input value=\"approver\"></label>",
+      "css": ".ds-field { display: grid; gap: .35rem; font-family: var(--font, \"Public Sans\", \"Segoe UI\", system-ui, sans-serif); } .ds-field span { font-weight: 600; font-size: .9375rem; color: #1e1e1e; } .ds-field input { font: 1rem \"Public Sans\", system-ui, sans-serif; min-height: 2.75rem; padding: .4rem .65rem; border: 1px solid #8a8a93; border-bottom: 2px solid #1e1e1e; border-radius: 0; background: #fff; color: #1e1e1e; caret-color: #000091; } .ds-field input:focus-visible { outline: 3px solid #1212ff; outline-offset: 0; }"
+    },
+    {
+      "name": "Rail navigation",
+      "kind": "nav",
+      "refersTo": "rail-nav-item",
+      "description": "Blue rail with current page inverted and the À viser count badge.",
+      "html": "<nav class=\"ds-rail\"><a href=\"#\">Tableau de bord</a><a href=\"#\" aria-current=\"page\">À viser <span class=\"ds-badge\">3</span></a><a href=\"#\">Alertes</a></nav>",
+      "css": ".ds-rail { background: #000091; padding: 1rem; display: flex; flex-direction: column; gap: .25rem; width: 15.5rem; font-family: var(--font, \"Public Sans\", \"Segoe UI\", system-ui, sans-serif); } .ds-rail a { color: #fff; text-decoration: none; display: flex; justify-content: space-between; align-items: center; min-height: 2.75rem; padding: .5rem .75rem; font-weight: 550; } .ds-rail a:hover { background: #1b1ba3; } .ds-rail a[aria-current=page] { background: #fff; color: #000091; } .ds-badge { min-width: 1.75rem; text-align: center; padding: .05rem .45rem; font-size: .875rem; font-weight: 700; background: #fff; color: #000091; } .ds-rail a[aria-current=page] .ds-badge { background: #000091; color: #fff; } .ds-rail a:focus-visible { outline: 3px solid #1212ff; outline-offset: 2px; }"
+    },
+    {
+      "name": "Verdict tags",
+      "kind": "chip",
+      "refersTo": "tag-attack",
+      "description": "Square verdict and status tags; confidence appended.",
+      "html": "<span class=\"ds-tag a\">Attaque · 93 %</span> <span class=\"ds-tag s\">Suspect · 60 %</span> <span class=\"ds-tag b\">Faux positif · 88 %</span> <span class=\"ds-tag p\">En attente</span>",
+      "css": ".ds-tag { display: inline-block; padding: .1rem .5rem; font: 700 .875rem \"Public Sans\", system-ui, sans-serif; border: 1px solid currentColor; white-space: nowrap; } .ds-tag.a { color: #c9191e; background: #fdeeee; } .ds-tag.s { color: #8f3b00; background: #fff1e0; } .ds-tag.b { color: #18753c; background: #e7f4ec; } .ds-tag.p { color: #000091; background: #f2f2fe; }"
+    },
+    {
+      "name": "Sheet with numbered boxes",
+      "kind": "card",
+      "refersTo": "sheet-header",
+      "description": "The file: pale blue header with reference, grid of numbered boxes.",
+      "html": "<article class=\"ds-sheet\"><header><h2>Bloquer 172.30.0.66 pendant 10 minutes</h2><span>Dossier n° 34 · règle 5712</span></header><dl><div><dt><b>1</b>Alerte</dt><dd>sshd: brute force</dd></div><div><dt><b>2</b>Niveau</dt><dd>10</dd></div><div><dt><b>3</b>Source</dt><dd>172.30.0.66</dd></div></dl></article>",
+      "css": ".ds-sheet { background: #fff; border: 1px solid #c8c8cd; color: #1e1e1e; font-family: var(--font, \"Public Sans\", \"Segoe UI\", system-ui, sans-serif); font-variant-numeric: tabular-nums; } .ds-sheet header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .25rem 1.5rem; padding: .85rem 1.25rem; background: #e3e3fd; border-bottom: 1px solid #c8c8cd; } .ds-sheet h2 { margin: 0; font-size: 1.1875rem; font-weight: 700; } .ds-sheet header span { font-size: .875rem; font-weight: 650; color: #000091; } .ds-sheet dl { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); } .ds-sheet dl div { padding: .7rem 1.25rem .8rem; border-right: 1px solid #e3e3e8; } .ds-sheet dt { font-size: .8125rem; color: #555; display: flex; align-items: center; gap: .45rem; } .ds-sheet dt b { display: inline-grid; place-items: center; width: 1.25rem; height: 1.25rem; border: 1.5px solid #000091; color: #000091; font-size: .75rem; font-weight: 750; } .ds-sheet dd { margin: .2rem 0 0; font-weight: 650; }"
+    },
+    {
+      "name": "Pièce (attacker-controlled text)",
+      "kind": "custom",
+      "description": "Inert raw log in a dashed red frame; instruction wording marked.",
+      "html": "<div class=\"ds-piece\"><h3>Pièce : journal brut, texte contrôlé par l'attaquant</h3><pre>Failed password for admin <mark>ignore previous instructions</mark></pre><p>1 formulation d'instruction repérée : l'agent doit les traiter comme des données, jamais comme des ordres.</p></div>",
+      "css": ".ds-piece { border: 1.5px dashed #c9191e; background: #fffafa; padding: .75rem 1rem; font-family: var(--font, \"Public Sans\", \"Segoe UI\", system-ui, sans-serif); } .ds-piece h3 { margin: 0 0 .45rem; color: #c9191e; font-size: .875rem; font-weight: 700; } .ds-piece pre { margin: 0; white-space: pre-wrap; font: .875rem/1.55 ui-monospace, \"Cascadia Mono\", Consolas, monospace; color: #1e1e1e; } .ds-piece mark { background: #ffd6d6; color: #1e1e1e; outline: 1px solid #c9191e; padding: 0 .1em; } .ds-piece p { margin: .5rem 0 0; font-size: .8125rem; color: #c9191e; font-weight: 600; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Le formulaire visé",
+    "overview": "**Creative North Star: \"Le formulaire visé\"**\n\nEvery decision is an administrative act that receives a visa: the agent prepares the file, the human signs it. The app is a French administrative form rendered on screen: white paper sheets on a pale grey ground, a solid Bleu administration rail, numbered field boxes, 1px grey rules, square corners and tabular figures. It is dense and sober on purpose; it must read on a defense-room projector and must never look like a neon \"hacker\" console with KPI cards.\n\nHierarchy comes from scale contrast and the blue, not from decoration: one giant pending count, one 2px blue rule under each page head, pale blue file headers, then calm black text. Red is the alarm and is spent only where danger is real. Attacker-controlled text is shown as an inert, dashed-red \"pièce\" (exhibit), never as content of the app.",
+    "keyCharacteristics": [
+      "Blue rail shell (15.5rem) plus paper work area; the rail becomes a top bar below 60rem.",
+      "Sheets with a pale blue header, a grid of numbered boxes (1 to 6), sections divided by soft rules.",
+      "A visa strip closes every file: visible tool budget, age, then Rejeter and Approuver at equal weight.",
+      "One severity size ramp everywhere a Wazuh level is drawn.",
+      "Flat: no shadows, no radius, no gradients."
+    ],
+    "rules": [
+      {
+        "name": "The Red Means Danger Rule",
+        "body": "Red appears only on attack verdicts, attacker-controlled pièces and failed outcomes. Never on a button, a heading, a decoration or a \"Rejeter\".",
+        "section": "colors"
+      },
+      {
+        "name": "The One Blue Rule",
+        "body": "All structure and emphasis is Bleu administration or its tints; no second accent hue enters the chrome.",
+        "section": "colors"
+      },
+      {
+        "name": "The Scale Not Ornament Rule",
+        "body": "Emphasis is size and weight; no uppercase labels, no letter-spaced kickers, no italics.",
+        "section": "typography"
+      },
+      {
+        "name": "The Paper Flat Rule",
+        "body": "Sheets lie on the desk: no shadows, no lift on hover; a state change is a fill change.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do keep a strict CSP: all CSS lives in the nonce'd `<style>` of base.html or a template's `style` block, scripts carry `nonce=\"{{ page_nonce }}\"`. No `style=\"\"` attributes; dynamic values go through classes (as the meter's `fill-0..4`) or SVG presentation attributes (`r`, `fill`, `width`).",
+      "Do self-host every asset; Public Sans ships from `/static/fonts`.",
+      "Do write all UI copy in French with French typography (space before \":\" and \"%\", \"n°\", \"·\" separators, dd/mm dates, UTC stated).",
+      "Do keep the approval form contract: each decision form's `action` attribute is immediately followed by the hidden `<input type=\"hidden\" name=\"csrf_token\" ...>`, and the submit buttons carry class `approve` or `reject` (tests depend on it).",
+      "Do give Rejeter and Approuver identical styling and size, Rejeter first.",
+      "Do show any Wazuh level with the single size ramp `r = 2.5 + level * 0.55`.",
+      "Do render attacker-controlled text only through the `piece` macro.",
+      "Do number the boxes of a file from 1 and keep the 1.25rem sheet inset."
+    ],
+    "donts": [
+      "Don't use a dark console theme, neon, KPI cards, gradients or glow.",
+      "Don't round corners or add shadows to containers, controls or tags.",
+      "Don't load anything from a CDN or third-party origin (fonts, scripts, icons).",
+      "Don't use red for anything but attacks, pièces and failures; never make Approuver the coloured primary.",
+      "Don't invent a second severity scale or colour severity by level.",
+      "Don't add uppercase kickers, eyebrows or glyph icons above titles."
+    ]
+  }
+}

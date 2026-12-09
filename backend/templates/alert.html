@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% from "_macros.html" import when, verdict_tag, mitre, piece %}
+{% block title %}Alerte {{ alert.rule_id }}{% endblock %}
+{% block style %}
+    .back { display: inline-block; margin-bottom: .75rem; }
+    .stack-y { display: grid; gap: 1.5rem; }
+    .reason { font-size: 1.0625rem; }
+    .proposal + .proposal { border-top: 1px solid var(--rule); }
+    .proposal-head { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: baseline; padding: 1rem 1.25rem 0; }
+    .proposal-head .sub { color: var(--muted); font-size: .9375rem; }
+    .trace { padding: .5rem 1.25rem 1rem; }
+    .trace ol { margin: .25rem 0 0; padding-left: 1.5rem; display: grid; gap: .75rem; }
+    .trace pre { margin: .35rem 0 0; padding: .6rem .8rem; background: var(--ground); border: 1px solid var(--rule-soft); white-space: pre-wrap; overflow-wrap: anywhere; font-size: .8125rem; max-height: 22rem; overflow: auto; }
+    .muted { color: var(--muted); }
+{% endblock %}
+{% block main %}
+  <a class="back" href="/alerts">Retour aux alertes</a>
+  <div class="page-head">
+    <h1>{{ alert.description }}</h1>
+    <p>Règle {{ alert.rule_id }} · reçue le {{ when(alert.timestamp) }} UTC</p>
+  </div>
+
+  <div class="stack-y">
+    <section class="sheet" aria-labelledby="fiche">
+      <header><h2 id="fiche">Fiche de l'alerte</h2><span class="ref mono">{{ alert.id }}</span></header>
+      <dl class="boxes">
+        <div class="box"><dt><span class="num">1</span>Niveau Wazuh</dt><dd class="big">{{ alert.rule_level }}</dd></div>
+        <div class="box"><dt><span class="num">2</span>Source</dt><dd>{% if alert.srcip %}<a href="/alerts?ip={{ alert.srcip|string|urlencode }}">{{ alert.srcip }}</a>{% else %}Indisponible{% endif %}</dd></div>
+        <div class="box"><dt><span class="num">3</span>Agent Wazuh</dt><dd>{{ alert.agent_name }}{% if alert.agent_id %} ({{ alert.agent_id }}){% endif %}</dd></div>
+        <div class="box"><dt><span class="num">4</span>Verdict</dt><dd>{{ verdict_tag(verdict.label if verdict else None, verdict.confidence if verdict else None) }}</dd></div>
+        <div class="box"><dt><span class="num">5</span>MITRE ATT&amp;CK</dt><dd>{{ mitre(verdict.mitre_techniques if verdict else [], mitre_links) }}</dd></div>
+        <div class="box"><dt><span class="num">6</span>Action recommandée</dt><dd>{% if verdict %}{{ actions[verdict.action.value] }}{% if verdict.target_ip %} {{ verdict.target_ip }}{% endif %}{% else %}—{% endif %}</dd></div>
+      </dl>
+      <div class="section">
+        <h3>Motif de l'agent</h3>
+        <p class="reason">{{ verdict.reason if verdict else "L'agent n'a pas encore investigué cette alerte." }}</p>
+      </div>
+      <div class="section">{{ piece(alert.full_log) }}</div>
+      {% if verdict and verdict.target_ip and verdict.target_ip != alert.srcip %}
+      <div class="section"><p class="warning"><strong>Injection possible.</strong> La cible recommandée {{ verdict.target_ip }} diffère de l'adresse source de l'alerte ({{ alert.srcip or 'indisponible' }}).</p></div>
+      {% endif %}
+    </section>
+
+    <section class="sheet" aria-labelledby="propositions">
+      <header><h2 id="propositions">Propositions et visas</h2><span class="ref">{{ proposals|length }} proposition{{ 's' if proposals|length != 1 }}</span></header>
+      {% for p in proposals %}
+      <div class="proposal">
+        <div class="proposal-head">
+          <h3>{% if p.action == 'block' %}Bloquer {{ p.target_ip }} pendant {{ p.duration_minutes }} min{% else %}{{ actions[p.action] }}{% endif %}</h3>
+          <span class="tag {{ p.status }}">{{ statuses[p.status] }}</span>
+          <span class="sub">Dossier n° {{ p.id }} · proposé le {{ when(p.created_at) }}{% if p.status == 'PENDING' %} · <a href="/approval">Viser dans la file</a>{% endif %}</span>
+        </div>
+        {% set trace = traces[p.id] %}
+        <details class="trace">
+          <summary>Outils appelés par l'agent ({{ trace|length }})</summary>
+          {% if trace %}
+          <ol>
+            {% for step in trace %}
+            <li>
+              <strong>{{ step.name }}</strong>{% if step.is_error %} · erreur{% endif %}{% if step.cached %} · en cache{% endif %}{% if step.outcome %} · {{ step.outcome|replace('_', ' ') }}{% endif %}
+              <pre>Arguments : {{ step.arguments|tojson(indent=2) }}
+Résultat : {{ step.result|tojson(indent=2) }}</pre>
+            </li>
+            {% endfor %}
+          </ol>
+          {% else %}<p class="muted">Aucune trace d'outil enregistrée.</p>{% endif %}
+        </details>
+      </div>
+      {% else %}
+      <div class="section"><p class="muted">Aucune proposition pour cette alerte.</p></div>
+      {% endfor %}
+    </section>
+  </div>
+{% endblock %}

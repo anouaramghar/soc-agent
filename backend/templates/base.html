@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} · Agent SOC IA</title>
+  <style nonce="{{ page_nonce }}">
+    @font-face {
+      font-family: "Public Sans";
+      src: url("/static/fonts/public-sans-latin-wght.woff2") format("woff2");
+      font-weight: 100 900;
+      font-display: swap;
+    }
+    :root {
+      --ink: #1e1e1e;
+      --muted: #555;
+      --paper: #fff;
+      --ground: #f4f4f6;
+      --rule: #c8c8cd;
+      --rule-soft: #e3e3e8;
+      --blue: #000091;
+      --blue-hover: #1212ff;
+      --blue-tint: #e3e3fd;
+      --blue-soft: #f2f2fe;
+      --red: #c9191e;
+      --red-tint: #fdeeee;
+      --amber: #8f3b00;
+      --amber-tint: #fff1e0;
+      --green: #18753c;
+      --green-tint: #e7f4ec;
+      --step: .5rem;
+      --font: "Public Sans", "Segoe UI", system-ui, sans-serif;
+      --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+      color-scheme: light;
+    }
+    * { box-sizing: border-box; }
+    html { font: 400 1rem/1.5 var(--font); color: var(--ink); background: var(--ground); font-variant-numeric: tabular-nums; }
+    body { margin: 0; min-height: 100vh; }
+    h1, h2, h3, p, dl, dd, figure { margin: 0; }
+    ::selection { background: var(--blue); color: #fff; }
+    :focus-visible { outline: 3px solid var(--blue-hover); outline-offset: 2px; }
+    a { color: var(--blue); text-underline-offset: .18em; text-decoration-thickness: 1px; }
+    a:hover { text-decoration-thickness: 2px; }
+    code, pre, .mono { font-family: var(--mono); font-size: .9em; }
+    * { scrollbar-color: var(--rule) transparent; }
+
+    /* Shell: a blue rail and a paper work area */
+    .shell { display: grid; grid-template-columns: 15.5rem minmax(0, 1fr); min-height: 100vh; }
+    .rail { background: var(--blue); color: #fff; display: flex; flex-direction: column; padding: 1.75rem 1rem 1.25rem; position: sticky; top: 0; height: 100vh; }
+    .brand { color: #fff; text-decoration: none; padding: 0 .75rem 1.75rem; display: block; }
+    .brand b { display: block; font-size: 1.25rem; font-weight: 750; letter-spacing: -.01em; }
+    .brand span { font-size: .875rem; color: #cfd0ff; }
+    .rail nav { display: flex; flex-direction: column; gap: .25rem; }
+    .rail nav a { color: #fff; text-decoration: none; display: flex; justify-content: space-between; align-items: center; gap: .6rem; min-height: 2.75rem; padding: .5rem .75rem; font-weight: 550; }
+    .rail nav a:hover { background: #1b1ba3; }
+    .rail nav a[aria-current="page"] { background: #fff; color: var(--blue); }
+    .badge { min-width: 1.75rem; text-align: center; padding: .05rem .45rem; font-size: .875rem; font-weight: 700; background: #fff; color: var(--blue); }
+    .rail nav a[aria-current="page"] .badge { background: var(--blue); color: #fff; }
+    .account { margin-top: auto; border-top: 1px solid #3a3ab0; padding: 1rem .75rem 0; font-size: .875rem; color: #e1e1ff; }
+    .account b { display: block; color: #fff; font-size: 1rem; }
+    .account button { margin-top: .75rem; width: 100%; min-height: 2.75rem; background: transparent; color: #fff; border: 1px solid #8f8fe0; font: 600 .9375rem var(--font); cursor: pointer; }
+    .account button:hover { background: #1b1ba3; border-color: #fff; }
+    main { padding: 2rem clamp(1rem, 3vw, 2.75rem) 4rem; max-width: 92rem; width: 100%; }
+    .page-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: .75rem 2rem; padding-bottom: 1rem; border-bottom: 2px solid var(--blue); margin-bottom: 1.75rem; }
+    h1 { font-size: 2rem; line-height: 1.15; font-weight: 750; letter-spacing: -.015em; }
+    .page-head p { color: var(--muted); }
+    h2, .h2 { font-size: 1.1875rem; line-height: 1.3; font-weight: 700; }
+    h3 { font-size: 1rem; font-weight: 700; }
+
+    /* The form grammar: paper sheets, numbered boxes, square corners, 1px rules */
+    .sheet { background: var(--paper); border: 1px solid var(--rule); }
+    .sheet > header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .25rem 1.5rem; padding: .85rem 1.25rem; background: var(--blue-tint); border-bottom: 1px solid var(--rule); }
+    .ref { font-size: .875rem; font-weight: 650; color: var(--blue); }
+    .boxes { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); border-bottom: 1px solid var(--rule); }
+    .box { padding: .7rem 1.25rem .8rem; border-right: 1px solid var(--rule-soft); border-bottom: 1px solid var(--rule-soft); margin: 0 -1px -1px 0; min-width: 0; }
+    .box dt { font-size: .8125rem; color: var(--muted); display: flex; align-items: center; gap: .45rem; margin-bottom: .2rem; }
+    .num { flex: none; display: inline-grid; place-items: center; width: 1.25rem; height: 1.25rem; border: 1.5px solid var(--blue); color: var(--blue); font-size: .75rem; font-weight: 750; }
+    .box dd { font-weight: 650; overflow-wrap: anywhere; }
+    .box dd.big { font-size: 2.25rem; line-height: 1.1; font-weight: 750; color: var(--blue); }
+    .section { padding: 1rem 1.25rem; border-bottom: 1px solid var(--rule-soft); }
+    .section:last-child { border-bottom: 0; }
+    .section > h3 { margin-bottom: .4rem; }
+    .reason { max-width: 75ch; }
+
+    /* Verdict and status tags */
+    .tag { display: inline-block; padding: .1rem .5rem; font-size: .875rem; font-weight: 700; border: 1px solid currentColor; white-space: nowrap; }
+    .tag.true_positive { color: var(--red); background: var(--red-tint); }
+    .tag.suspicious { color: var(--amber); background: var(--amber-tint); }
+    .tag.false_positive, .tag.APPROVED { color: var(--green); background: var(--green-tint); }
+    .tag.PENDING { color: var(--blue); background: var(--blue-soft); }
+    .tag.REJECTED, .tag.none { color: var(--muted); background: var(--ground); }
+
+    /* Attacker-controlled text: shown inert, instructions marked */
+    .piece { border: 1.5px dashed var(--red); background: #fffafa; padding: .75rem 1rem; }
+    .piece h3 { color: var(--red); font-size: .875rem; margin-bottom: .45rem; }
+    .piece pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .875rem; line-height: 1.55; }
+    .piece mark { background: #ffd6d6; color: var(--ink); outline: 1px solid var(--red); padding: 0 .1em; }
+    .piece .note { margin-top: .5rem; font-size: .8125rem; color: var(--red); font-weight: 600; }
+    .warning { background: var(--amber-tint); border: 1px solid #e3a76a; padding: .75rem 1rem; }
+    .notice { border: 1px solid #8fc4a2; background: var(--green-tint); padding: .75rem 1rem; margin-bottom: 1.25rem; }
+    .notice.error { border-color: #e3a1a1; background: var(--red-tint); }
+
+    /* Controls */
+    .btn { min-height: 3rem; min-width: 9.5rem; padding: .5rem 1.25rem; border: 2px solid var(--ink); background: var(--paper); color: var(--ink); font: 650 1rem var(--font); cursor: pointer; }
+    .btn:hover { background: var(--ground); }
+    .btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+    .btn.primary:hover { background: var(--blue-hover); border-color: var(--blue-hover); }
+    .btn:disabled { opacity: .5; cursor: not-allowed; }
+    label { font-weight: 600; font-size: .9375rem; }
+    input, select { font: 1rem var(--font); min-height: 2.75rem; padding: .4rem .65rem; border: 1px solid #8a8a93; border-bottom: 2px solid var(--ink); background: #fff; color: var(--ink); border-radius: 0; caret-color: var(--blue); }
+    input:focus-visible, select:focus-visible { outline-offset: 0; }
+
+    /* Tables */
+    table { width: 100%; border-collapse: collapse; background: var(--paper); }
+    th, td { text-align: left; padding: .65rem .9rem; border-bottom: 1px solid var(--rule-soft); vertical-align: top; }
+    thead th { font-size: .8125rem; color: var(--muted); font-weight: 650; background: var(--blue-soft); border-bottom: 1px solid var(--rule); }
+    tbody tr:hover { background: var(--blue-soft); }
+    td.num-cell, th.num-cell { text-align: right; }
+    .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .empty { background: var(--paper); border: 1px dashed var(--rule); padding: 2rem 1.25rem; color: var(--muted); }
+
+    @media (max-width: 60rem) {
+      .shell { grid-template-columns: minmax(0, 1fr); }
+      .rail { position: static; height: auto; padding: 1rem; }
+      .brand { padding-bottom: .75rem; }
+      .rail nav { flex-direction: row; flex-wrap: wrap; }
+      .account { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-top: .75rem; margin-top: .75rem; }
+      .account button { width: auto; margin: 0; padding: 0 1rem; }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .fresh { animation: settle .6s cubic-bezier(.16, 1, .3, 1); }
+      @keyframes settle { from { background: var(--blue-tint); } }
+    }
+    {% block style %}{% endblock %}
+  </style>
+</head>
+<body>
+{% block body %}
+<div class="shell">
+  <aside class="rail">
+    <a class="brand" href="/approval"><b>Agent SOC IA</b><span>Triage des alertes Wazuh</span></a>
+    <nav aria-label="Navigation principale">
+      <a href="/dashboard"{% if active == 'dashboard' %} aria-current="page"{% endif %}>Tableau de bord</a>
+      <a href="/approval"{% if active == 'approval' %} aria-current="page"{% endif %}>À viser <span class="badge" id="pending-badge">{{ pending }}</span></a>
+      <a href="/alerts"{% if active == 'alerts' %} aria-current="page"{% endif %}>Alertes</a>
+      <a href="/history"{% if active == 'history' %} aria-current="page"{% endif %}>Historique</a>
+    </nav>
+    <div class="account">
+      <p>Connecté en tant que<b>{{ user.username }}</b>{{ 'Analyste' if user.can_decide else 'Lecture seule' }}</p>
+      <form method="post" action="/logout">
+        <input type="hidden" name="csrf_token" value="{{ logout_token }}">
+        <button type="submit">Se déconnecter</button>
+      </form>
+    </div>
+  </aside>
+  <main id="contenu">
+    {% block main %}{% endblock %}
+  </main>
+</div>
+{% endblock %}
+{% block script %}{% endblock %}
+</body>
+</html>
