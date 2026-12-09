@@ -118,7 +118,7 @@ def test_rules_run_appends_and_resumes(tmp_path):
     entries = select(DATASET, None, None)
     first = asyncio.run(run(entries[:5], "rules-10", output))
     again = asyncio.run(run(entries, "rules-10", output))
-    assert len(first) == 5 and len(again) == 20  # the first five were skipped
+    assert len(first) == 5 and len(again) == len(entries) - 5  # the first five were skipped
     assert [r.id for r in load_results(output)] == list(DATASET)
     assert len(asyncio.run(run(entries[:3], "rules-10", output, fresh=True))) == 3
 
