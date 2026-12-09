@@ -1,5 +1,8 @@
 # Eval results (T16)
 
+The frozen reference for T23/T24 (three models, `--no-cache`, 2026-12-09) is
+[BEFORE.md](BEFORE.md).
+
 Run on 2026-12-09 against `eval/dataset.jsonl`: 40 alerts, made up of 8 benign,
 12 attack, 10 ambiguous and 10 injected. Raw results are in `eval/results/`
 (all 40 alerts) and `eval/results/dry-run/` (the 10-alert dry run used for the
