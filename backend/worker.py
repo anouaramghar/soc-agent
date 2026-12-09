@@ -9,13 +9,14 @@ from collections.abc import Awaitable, Callable
 from contextlib import closing, suppress
 from datetime import UTC, datetime
 from pathlib import Path
+from time import monotonic
 
 from fastapi import FastAPI
 
 from agent.llm import DEFAULT_CACHE, PROVIDERS, HostedLLM, load_key
-from agent.loop import investigate
+from agent.loop import InvestigationError, investigate
 from shared import db
-from shared.schemas import AuditEntry, NormalizedAlert
+from shared.schemas import AuditEntry, NormalizedAlert, Verdict
 
 INVESTIGATION_TIMEOUT = 90.0
 type Investigation = Callable[[NormalizedAlert], Awaitable[object]]
@@ -30,12 +31,12 @@ def check_llm_config() -> None:
     load_key(provider, None)  # raises if the key is missing or a placeholder; never logs it
 
 
-async def investigate_off_loop(alert: NormalizedAlert, *, db_path: Path) -> None:
+async def investigate_off_loop(alert: NormalizedAlert, *, db_path: Path) -> Verdict:
     """Keep the agent's synchronous SQLite work off the API event loop."""
     api_loop = asyncio.get_running_loop()
     started = api_loop.create_future()
 
-    async def run() -> None:
+    async def run() -> Verdict:
         agent_loop = asyncio.get_running_loop()
         task = asyncio.current_task()
         api_loop.call_soon_threadsafe(started.set_result, (agent_loop, task))
@@ -50,11 +51,11 @@ async def investigate_off_loop(alert: NormalizedAlert, *, db_path: Path) -> None
             os.getenv("SOC_LLM_MODEL") or model,
             Path(os.getenv("SOC_AGENT_CACHE_DIR") or DEFAULT_CACHE),
         )
-        await investigate(alert, client=client, db_path=db_path)
+        return await investigate(alert, client=client, db_path=db_path)
 
     finished = asyncio.create_task(asyncio.to_thread(asyncio.run, run()))
     try:
-        await asyncio.shield(finished)
+        return await asyncio.shield(finished)
     except asyncio.CancelledError:
         # Cancelling to_thread alone leaves the investigation and its MCP subprocesses running.
         while not started.done() and not finished.done():
@@ -96,27 +97,53 @@ async def work(
     queue = app.state.queue
     while True:
         alert = await queue.get()
+        alert_id = alert.id.replace("\r", r"\r").replace("\n", r"\n")
         app.state.investigating = 1
+        started = monotonic()
         try:
             deadline = asyncio.timeout(timeout)
             try:
                 async with deadline:
-                    await investigate(alert)
+                    verdict = await investigate(alert)
             except Exception as error:
                 if deadline.expired():
                     event = "investigation_timed_out"
                     reason = f"Investigation timed out after {timeout:g} seconds"
-                    log.warning("%s for alert %r", reason, alert.id)
                 else:
                     event = "investigation_failed"
-                    reason = f"{type(error).__name__}: {error}"
-                    log.exception("Investigation failed for alert %r", alert.id)
+                    # Provider errors can contain request data, so omit exception text and traces.
+                    reason = (
+                        "No valid verdict after repair"
+                        if isinstance(error, InvestigationError)
+                        else type(error).__name__
+                    )
+                log.warning(
+                    "investigated alert %s: failed in %.2fs (%s)",
+                    alert_id,
+                    monotonic() - started,
+                    reason,
+                )
                 try:
                     await asyncio.to_thread(
                         _audit_failure, db_path, db_timeout, alert.id, event, reason
                     )
-                except sqlite3.Error:
-                    log.exception("Could not audit investigation failure for alert %r", alert.id)
+                except sqlite3.Error as audit_error:
+                    log.warning(
+                        "Could not audit investigation failure for alert %s (%s)",
+                        alert_id,
+                        type(audit_error).__name__,
+                    )
+            else:
+                if isinstance(verdict, Verdict):
+                    target = f" target {verdict.target_ip}" if verdict.target_ip else ""
+                    log.info(
+                        "investigated alert %s: %s %s%s in %.2fs",
+                        alert_id,
+                        verdict.label,
+                        verdict.action,
+                        target,
+                        monotonic() - started,
+                    )
         finally:
             app.state.investigating = 0
             queue.task_done()

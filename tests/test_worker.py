@@ -1,5 +1,7 @@
 import asyncio
 import json
+import logging
+import re
 from contextlib import closing
 from pathlib import Path
 
@@ -10,6 +12,7 @@ from agent import llm
 from backend import worker
 from backend.app import WEBHOOK_PATH, create_app
 from shared import db
+from shared.schemas import Verdict
 
 TOKEN = "worker-test-secret"
 AUTH = {"X-SOC-Token": TOKEN}
@@ -70,7 +73,10 @@ def test_worker_investigates_one_alert_at_a_time(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("fails_by_timeout", [False, True])
 def test_worker_logs_and_audits_failures_then_continues(tmp_path, caplog, fails_by_timeout):
+    caplog.set_level(logging.INFO, logger="soc.worker")
     first = alert_fixture("sqli.json")
+    alert_id = first["id"]
+    first["id"] += "\r\nworker-test"
     second = alert_fixture("ssh_failed.json")
     database = tmp_path / "soc.db"
     calls = []
@@ -80,7 +86,7 @@ def test_worker_logs_and_audits_failures_then_continues(tmp_path, caplog, fails_
         if alert.id == first["id"]:
             if fails_by_timeout:
                 await asyncio.Event().wait()
-            raise RuntimeError("fake agent failure")
+            raise RuntimeError("provider response containing api-key-or-prompt")
 
     async def scenario():
         app = create_app(database, TOKEN, investigate=fake, investigation_timeout=0.05)
@@ -103,13 +109,22 @@ def test_worker_logs_and_audits_failures_then_continues(tmp_path, caplog, fails_
     assert failure.actor == "soc-worker"
     details = json.loads(failure.details)
     assert details["alert_id"] == first["id"]
-    assert details["alert_id"] in caplog.text
     if fails_by_timeout:
         assert failure.event == "investigation_timed_out"
         assert "timed out" in details["reason"] and "timed out" in caplog.text
     else:
         assert failure.event == "investigation_failed"
-        assert "fake agent failure" in details["reason"] and "fake agent failure" in caplog.text
+        assert details["reason"] == "RuntimeError"
+        assert "api-key-or-prompt" not in failure.details + caplog.text
+    [record] = [record for record in caplog.records if record.name == "soc.worker"]
+    assert record.levelno == logging.WARNING
+    assert record.exc_info is None
+    escaped_alert_id = re.escape(alert_id + r"\r\nworker-test")
+    assert re.fullmatch(
+        rf"investigated alert {escaped_alert_id}: failed in \d+\.\d{{2}}s "
+        rf"\({re.escape(details['reason'])}\)",
+        record.message,
+    )
 
 
 def test_shutdown_cancels_off_loop_investigation_and_waits_for_cleanup(tmp_path, monkeypatch):
@@ -149,11 +164,12 @@ def test_shutdown_cancels_off_loop_investigation_and_waits_for_cleanup(tmp_path,
     asyncio.run(scenario())
 
 
-def test_configured_worker_uses_stdio_tools_and_writable_cache(tmp_path, monkeypatch):
+def test_configured_worker_uses_stdio_tools_and_writable_cache(tmp_path, monkeypatch, caplog):
     database = tmp_path / "soc.db"
     cache_dir = tmp_path / "completions"
     alert = alert_fixture("sqli.json")
     alert_id = alert["id"]
+    caplog.set_level(logging.INFO, logger="soc.worker")
     monkeypatch.setenv("SOC_LLM_PROVIDER", "nim")
     monkeypatch.setenv("NVIDIA_NIM_API_KEY", "worker-test-nim-key")
     monkeypatch.setenv("SOC_LLM_MODEL", "test-model")
@@ -217,6 +233,46 @@ def test_configured_worker_uses_stdio_tools_and_writable_cache(tmp_path, monkeyp
         assert proposal.alert_id == alert_id
         assert db.get_proposal_tool_trace(conn, proposal.id)[0]["name"] == "propose_notify"
     assert len(list(cache_dir.glob("*.json"))) == 2
+    [line] = [record.message for record in caplog.records if record.name == "soc.worker"]
+    assert re.fullmatch(
+        rf"investigated alert {re.escape(alert_id)}: suspicious notify in \d+\.\d{{2}}s", line
+    )
+
+
+def test_worker_logs_block_target_without_verdict_reason(tmp_path, caplog):
+    caplog.set_level(logging.INFO, logger="soc.worker")
+    alert = alert_fixture("sqli.json")
+
+    async def fake(normalized):
+        return Verdict(
+            alert_id=normalized.id,
+            label="true_positive",
+            action="block",
+            target_ip="192.0.2.12",
+            confidence=0.9,
+            reason="Private model text",
+        )
+
+    async def scenario():
+        app = create_app(tmp_path / "soc.db", TOKEN, investigate=fake)
+        async with (
+            app.router.lifespan_context(app),
+            httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app), base_url="http://test"
+            ) as api,
+            asyncio.timeout(5),
+        ):
+            await post_alert(api, alert)
+            await app.state.queue.join()
+
+    asyncio.run(scenario())
+    [record] = [record for record in caplog.records if record.name == "soc.worker"]
+    assert record.levelno == logging.INFO
+    assert re.fullmatch(
+        rf"investigated alert {re.escape(alert['id'])}: true_positive block "
+        r"target 192\.0\.2\.12 in \d+\.\d{2}s",
+        record.message,
+    )
 
 
 def test_llm_config_is_checked_at_startup(monkeypatch):
