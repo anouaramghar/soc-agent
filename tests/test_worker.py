@@ -75,6 +75,8 @@ def test_worker_investigates_one_alert_at_a_time(tmp_path, monkeypatch):
 def test_worker_logs_and_audits_failures_then_continues(tmp_path, caplog, fails_by_timeout):
     caplog.set_level(logging.INFO, logger="soc.worker")
     first = alert_fixture("sqli.json")
+    alert_id = first["id"]
+    first["id"] += "\r\nworker-test"
     second = alert_fixture("ssh_failed.json")
     database = tmp_path / "soc.db"
     calls = []
@@ -107,7 +109,6 @@ def test_worker_logs_and_audits_failures_then_continues(tmp_path, caplog, fails_
     assert failure.actor == "soc-worker"
     details = json.loads(failure.details)
     assert details["alert_id"] == first["id"]
-    assert details["alert_id"] in caplog.text
     if fails_by_timeout:
         assert failure.event == "investigation_timed_out"
         assert "timed out" in details["reason"] and "timed out" in caplog.text
@@ -115,11 +116,14 @@ def test_worker_logs_and_audits_failures_then_continues(tmp_path, caplog, fails_
         assert failure.event == "investigation_failed"
         assert details["reason"] == "RuntimeError"
         assert "api-key-or-prompt" not in failure.details + caplog.text
-    [line] = [message for message in caplog.messages if message.startswith("investigated alert")]
+    [record] = [record for record in caplog.records if record.name == "soc.worker"]
+    assert record.levelno == logging.WARNING
+    assert record.exc_info is None
+    escaped_alert_id = re.escape(alert_id + r"\r\nworker-test")
     assert re.fullmatch(
-        rf"investigated alert {re.escape(first['id'])}: failed in \d+\.\d{{2}}s "
+        rf"investigated alert {escaped_alert_id}: failed in \d+\.\d{{2}}s "
         rf"\({re.escape(details['reason'])}\)",
-        line,
+        record.message,
     )
 
 

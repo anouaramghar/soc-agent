@@ -117,7 +117,7 @@ async def work(
                         if isinstance(error, InvestigationError)
                         else type(error).__name__
                     )
-                log.info(
+                log.warning(
                     "investigated alert %s: failed in %.2fs (%s)",
                     alert_id,
                     monotonic() - started,
