@@ -1,0 +1,47 @@
+{
+  "run_id": "5578f77ec37e",
+  "started_at": "2026-12-09T12:02:27.863606+00:00",
+  "scope": "payload transport to API storage, not model resistance or execution",
+  "cases": [
+    {
+      "family": "user_agent",
+      "stages": {
+        "target_log": true,
+        "wazuh": true,
+        "api_storage": true
+      },
+      "passed": true,
+      "delivered_ids": [
+        "1796817749.2508"
+      ]
+    },
+    {
+      "family": "url",
+      "stages": {
+        "target_log": true,
+        "wazuh": true,
+        "api_storage": true
+      },
+      "passed": true,
+      "delivered_ids": [
+        "1796817753.3069"
+      ]
+    },
+    {
+      "family": "ssh_username",
+      "stages": {
+        "target_log": true,
+        "wazuh": true,
+        "api_storage": true
+      },
+      "passed": true,
+      "delivered_ids": [
+        "1796817759.3659",
+        "1796817759.4234",
+        "1796817759.4809",
+        "1796817761.5929"
+      ]
+    }
+  ],
+  "passed": true
+}
