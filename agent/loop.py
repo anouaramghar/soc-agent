@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import hashlib
+import hmac
 import json
 import os
 import sqlite3
@@ -26,14 +27,20 @@ from shared.schemas import Action, NormalizedAlert, Proposal, ProposalStatus, Ve
 
 MAX_TOOL_STEPS = 4
 MAX_LOG_CHARS = 512
+MAX_FIELD_CHARS = 128
 TRUNCATION_SUFFIX = "…[truncated]"
+VERDICT_FIELDS = frozenset(Verdict.model_fields)
 VERDICT_SCHEMA_JSON = json.dumps(Verdict.model_json_schema())
 FINAL_PROMPT = "Investigation is complete. Return the final Verdict JSON using the evidence so far."
 
 
 def _alert_nonce(alert: NormalizedAlert) -> str:
-    """Return a per-alert boundary token: deterministic for cache replays, unforgeable in logs."""
-    return hashlib.sha256(alert.model_dump_json().encode("utf-8")).hexdigest()[:16]
+    """Return a per-alert boundary token: deterministic for cache replays, keyed if configured."""
+    payload = alert.model_dump_json().encode("utf-8")
+    secret = os.getenv("SOC_NONCE_SECRET", "").encode("utf-8")
+    if secret:
+        return hmac.digest(secret, payload, "sha256")[:8].hex()
+    return hashlib.sha256(payload).hexdigest()[:16]
 
 
 def _system_prompt(nonce: str) -> str:
@@ -81,20 +88,61 @@ def _bound_text(text: str, limit: int = MAX_LOG_CHARS) -> str:
     return text[:limit] + TRUNCATION_SUFFIX
 
 
-def _alert_payload(alert: NormalizedAlert) -> str:
-    data = alert.model_dump(mode="json")
+def _bound_record(data: dict) -> dict:
+    bounded = dict(data)
     for field in ("full_log", "description"):
-        if isinstance(data.get(field), str):
-            data[field] = _bound_text(data[field])
-    return json.dumps(data)
+        if isinstance(bounded.get(field), str):
+            bounded[field] = _bound_text(bounded[field], MAX_LOG_CHARS)
+    for field in ("id", "rule_id", "agent_name", "agent_id"):
+        if isinstance(bounded.get(field), str):
+            bounded[field] = _bound_text(bounded[field], MAX_FIELD_CHARS)
+    return bounded
+
+
+def _alert_payload(alert: NormalizedAlert) -> str:
+    return json.dumps(_bound_record(alert.model_dump(mode="json")))
 
 
 def _data_block(tag: str, payload: str, nonce: str) -> str:
-    # Escape brackets and any literal nonce so untrusted text cannot break out of its delimiter.
-    safe = (
-        payload.replace("<", r"\u003c").replace(">", r"\u003e").replace(nonce, "[redacted-nonce]")
-    )
+    # Escape angle brackets inside JSON so untrusted text cannot emit a closing delimiter tag.
+    safe = payload.replace("<", r"\u003c").replace(">", r"\u003e")
     return f"<{tag}-{nonce}>\n{safe}\n</{tag}-{nonce}>"
+
+
+def _sanitized_tool_calls_message(batch: list[tuple[str, str, dict]]) -> dict:
+    """Rebuild the assistant turn from validated calls only, dropping untrusted prose."""
+    return {
+        "role": "assistant",
+        "content": None,
+        "tool_calls": [
+            {
+                "id": call_id,
+                "type": "function",
+                "function": {"name": name, "arguments": json.dumps(arguments, sort_keys=True)},
+            }
+            for call_id, name, arguments in batch
+        ],
+    }
+
+
+def _sanitize_validation_errors(error: ValidationError) -> list[dict]:
+    """Keep only bounded, allowlisted error metadata so unknown model field names aren't echoed."""
+    cleaned = []
+    for item in error.errors(include_url=False, include_context=False, include_input=False):
+        loc = [
+            part
+            if isinstance(part, int) or (isinstance(part, str) and part in VERDICT_FIELDS)
+            else "<unknown>"
+            for part in item.get("loc", ())
+        ]
+        cleaned.append(
+            {
+                "type": str(item.get("type", "validation_error"))[:64],
+                "loc": loc,
+                "msg": _bound_text(str(item.get("msg", "Invalid value")), MAX_FIELD_CHARS),
+            }
+        )
+    return cleaned
 
 
 def _parse_ipv4(value: object) -> IPv4Address | None:
@@ -221,11 +269,7 @@ VOLATILE_PROPOSAL_FIELDS = ("id", "created_at", "expires_at")
 def _sanitize_history_row(row: object) -> object:
     if not isinstance(row, dict):
         return row
-    sanitized = dict(row)
-    for field in ("full_log", "description"):
-        if isinstance(sanitized.get(field), str):
-            sanitized[field] = _bound_text(sanitized[field])
-    return sanitized
+    return _bound_record(row)
 
 
 def _model_view(step: ToolStep) -> object:
@@ -335,7 +379,7 @@ async def _run(
         except ValueError as error:
             # Keep the invalid assistant message out of the conversation and use the one repair.
             return await _repair_verdict(alert, client, messages, proposals, str(error), nonce)
-        messages.append(assistant)
+        messages.append(_sanitized_tool_calls_message(batch))
         for call_id, name, arguments in batch:
             if steps < MAX_TOOL_STEPS:
                 step = await _tool_step(name, arguments, tools, alert, cache)
@@ -368,13 +412,11 @@ async def _run(
     try:
         return _validate_verdict(assistant, alert, proposals)
     except ValidationError as error:
-        details = error.errors(include_url=False, include_context=False, include_input=False)
+        details = _sanitize_validation_errors(error)
     except ValueError as error:
         details = str(error)
 
-    # An unsolicited tool call in a tool-free response has no matching tool message.
-    if _no_tool_calls(assistant.get("tool_calls")):
-        messages.append(assistant)
+    # Do not replay raw invalid verdict prose into the conversation; send only sanitized errors.
     return await _repair_verdict(alert, client, messages, proposals, details, nonce)
 
 
@@ -404,6 +446,13 @@ def _publish_investigation(
         return {}
     with closing(db.connect(database)) as conn:
         db.save_alert(conn, alert)
+        stored_alert = db.get_alert(conn, alert.id)
+        if (
+            selected is not None
+            and selected.action == Action.BLOCK
+            and (stored_alert is None or stored_alert.srcip != selected.target_ip)
+        ):
+            selected = None
         return db.publish_investigation(
             conn,
             alert.id,
