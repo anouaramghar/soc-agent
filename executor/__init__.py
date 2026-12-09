@@ -69,6 +69,8 @@ def execute_block(proposal_id: int) -> Proposal:
                 raise ExecutorError(f"Refusing to block protected address {ip}")
             if alert is None or alert.agent_id is None or not int(alert.agent_id):
                 raise ExecutorError("The linked alert has no managed agent ID")
+            if alert.srcip is None or ip != alert.srcip:
+                raise ExecutorError(f"Refusing to block {ip}: does not match alert source IP")
 
             agent_id = alert.agent_id
             details["agent_id"] = agent_id

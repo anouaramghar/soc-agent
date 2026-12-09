@@ -58,14 +58,42 @@ def assert_empty_queue(alerts_db):
         assert db.list_audit(conn) == []
 
 
-@pytest.mark.parametrize("ip, minutes", [(SOURCE_IP, 1), ("172.30.0.66", 5)])
-def test_block_proposal_is_pending_and_audited(alerts_db, ip, minutes):
-    proposal = propose_block_ip(ALERT_ID, ip, minutes)
+@pytest.mark.parametrize("minutes", [1, 5])
+def test_block_proposal_is_pending_and_audited(alerts_db, minutes):
+    proposal = propose_block_ip(ALERT_ID, SOURCE_IP, minutes)
 
     assert proposal.action == Action.BLOCK
-    assert proposal.target_ip == IPv4Address(ip)
+    assert proposal.target_ip == IPv4Address(SOURCE_IP)
     assert proposal.duration_minutes == minutes
     assert_queued(alerts_db, proposal)
+
+
+def test_block_proposal_rejects_ip_different_from_alert_srcip(alerts_db):
+    with pytest.raises(ValueError, match="does not match alert source IP"):
+        propose_block_ip(ALERT_ID, "172.30.0.66", 5)
+
+    assert_empty_queue(alerts_db)
+
+
+def test_block_proposal_rejects_alert_without_srcip(alerts_db):
+    with closing(db.connect(alerts_db)) as conn:
+        db.save_alert(
+            conn,
+            NormalizedAlert(
+                id="alert-no-ip",
+                timestamp=datetime(2026, 12, 8, 12, tzinfo=UTC),
+                rule_id="31103",
+                rule_level=7,
+                description="Web alert without source IP",
+                srcip=None,
+                agent_name="target",
+            ),
+        )
+
+    with pytest.raises(ValueError, match="no source IP"):
+        propose_block_ip("alert-no-ip", SOURCE_IP, 5)
+
+    assert_empty_queue(alerts_db)
 
 
 def test_notify_proposal_is_pending_and_audited(alerts_db):
@@ -160,6 +188,7 @@ def test_proposal_tools_over_stdio(alerts_db):
 
             for invalid in (
                 {"ip": "172.30.0.1"},
+                {"ip": "172.30.0.66"},
                 {"duration_minutes": True},
                 {"duration_minutes": "5"},
                 {"duration_minutes": 5.0},

@@ -105,7 +105,10 @@ def test_replayed_investigation_sends_the_same_messages(tmp_path):
         runs.append(client.requests)
         assert "created_at" in trace[0].result  # the trace keeps the full proposal
     assert runs[0] == runs[1]  # same prompts both times, so the completion cache hits
-    shown = json.loads(json.loads(runs[0][1])[-1]["content"])["result"]
+    tool_content = json.loads(runs[0][1])[-1]["content"]
+    opening_tag, payload, closing_tag = tool_content.splitlines()
+    assert opening_tag.startswith("<tool-output-") and closing_tag == f"</{opening_tag[1:]}"
+    shown = json.loads(payload)["result"]
     assert shown == {
         "alert_id": alert.id,
         "action": "notify",

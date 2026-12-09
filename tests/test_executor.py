@@ -99,19 +99,21 @@ def seed(
     status=ProposalStatus.APPROVED,
     action=Action.BLOCK,
     ip=ATTACKER_IP,
+    srcip=ATTACKER_IP,
+    alert_id=None,
     duration=1,
     agent_id="001",
 ):
     created = datetime.now(UTC)
     alert = NormalizedAlert(
-        id=f"alert-{agent_id}",
+        id=alert_id or f"alert-{agent_id}",
         timestamp=created,
         rule_id="100001",
         rule_level=10,
         description="Test alert",
         agent_id=agent_id,
         agent_name="target",
-        srcip=ATTACKER_IP,
+        srcip=srcip,
     )
     db.save_alert(conn, alert)
     return db.save_proposal(
@@ -217,7 +219,7 @@ def test_timed_block_payload_and_audit(database, lab, duration, command):
 def test_refreshes_jwt_on_401_and_reuses_replacement(database, lab, path):
     lab.reject_first_token_at = path
     execute_block(seed(database))
-    execute_block(seed(database, ip="172.30.0.67"))
+    execute_block(seed(database, alert_id="alert-001-2", srcip="172.30.0.67", ip="172.30.0.67"))
     assert lab.auths == 2
     retried = [request for request in lab.requests if request.url.path == path]
     assert [request.headers["Authorization"] for request in retried] == [
@@ -304,3 +306,11 @@ def test_executor_live_test_honors_docker_env(monkeypatch):
     assert docker_cmd() == ["docker"]
     monkeypatch.setenv("DOCKER", "sudo docker")
     assert docker_cmd() == ["sudo", "docker"]
+
+
+def test_refuses_approved_block_not_matching_alert_srcip(database, lab):
+    proposal_id = seed(database, ip="198.51.100.30")
+    with pytest.raises(ExecutorError, match="does not match alert source IP"):
+        execute_block(proposal_id)
+    assert not lab.requests
+    assert events(database) == ["block_attempt", "block_failed"]

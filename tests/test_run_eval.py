@@ -84,7 +84,9 @@ def test_agent_sees_exactly_the_dataset_history():
 
 def returned_ids(client):
     """The alert ids in the host_history result the agent received."""
-    content = json.loads(client.requests[1][-1]["content"])
+    raw = client.requests[1][-1]["content"]
+    _, payload, _ = raw.splitlines()
+    content = json.loads(payload)
     return [row["id"] for row in content["result"]["result"]]  # MCP wraps lists in "result"
 
 
