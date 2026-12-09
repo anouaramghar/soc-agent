@@ -24,8 +24,10 @@ management network) and open http://localhost:8000/approval. Log in as
 ssh -L 8000:172.30.1.30:8000 <vps>
 ```
 
-Tip: reject or approve old PENDING cards before recording, so the new ones
-are easy to spot (newest card is at the top of the list).
+Tip: reject old PENDING cards before recording so the page starts at
+"0 pending". Run `make lab-check` well before recording: its synthetic SSH
+event (source 192.0.2.1) becomes a real card and delays the next
+investigation by ~26 s. Reject that card too.
 
 ## Recording, step by step
 
@@ -33,9 +35,9 @@ are easy to spot (newest card is at the top of the list).
 |---|------|----------------------|--------|----------|
 | 1 | Attack | `DOCKER="sudo docker" make attack-sqli` | 4 `sent GET /search?q=… -> 200` lines | ~1 s |
 | 2 | Wazuh alerts | `sudo docker exec wazuh-manager tail -f /var/ossec/logs/alerts/alerts.json \| grep 172.30.0.66` | rules 31106 and 31164 | +1.4 s |
-| 3 | Webhook | `sudo docker logs -f api` | `queued alert … (rule 31164 from 172.30.0.66)` | +2.9 s |
-| 4 | Card | refresh http://localhost:8000/approval | 2 new PENDING cards (one per alert) | +13 s (31106), +40 s (31164) |
-| 5 | Approve | click **Approve** on the 31164 card | "approved" message | — |
+| 3 | Webhook | `sudo docker logs -f api` | `queued alert … (rule 31164 from 172.30.0.66)`, then `investigated alert …: true_positive block target 172.30.0.66 in …s` | +2.9 s |
+| 4 | Card | refresh http://localhost:8000/approval | 1 PENDING card for 172.30.0.66; the second alert appears inside it under "Other alerts for this target" | +26 s card, +~55 s both alerts (2026-12-09) |
+| 5 | Approve | click **Approve** on the card | "Proposal #N approved. Wazuh accepted the block for 172.30.0.66." | — |
 | 6 | Block | `sudo docker exec target iptables -S \| grep 172.30.0.66` | `-A INPUT -s 172.30.0.66/32 -j DROP` | 2 s after click |
 | 7 | Attacker cut off | `sudo docker exec attacker curl -m 5 http://172.30.0.20/` | times out (exit 28) | — |
 | 8 | User unaffected | `sudo docker exec user curl -s -o /dev/null -w '%{http_code}\n' http://172.30.0.20/` | `200` | — |
@@ -43,12 +45,20 @@ are easy to spot (newest card is at the top of the list).
 
 Times are from the moment `make attack-sqli` started. Investigations run one
 at a time, so the second card waits for the first (each takes ~6–25 s).
-The API does not log a line when an investigation finishes; the card on the
-page (or the `proposal_created` audit row) is the signal.
+The API logs one `investigated alert …` line per investigation (WARNING
+for failures and timeouts).
 
 Optional second scene: `DOCKER="sudo docker" make attack-hydra` (~19 s of
-SSH guessing) gives 3 PENDING cards (rules 5503, 5760, 5763), the last one
-~62 s after the start. Approve the 5763 ("brute force") card only.
+SSH guessing) gives 1 PENDING card for 172.30.0.66 grouping rules 5503, 5760 and 5763,
+complete ~62 s after the start. Approve it once.
+
+## Backup video (2026-12-09, main `7921140`)
+
+Recorded headlessly on the VPS (Playwright, one take, 1 min 32 s):
+`/home/anouar/t17-video/t17-demo.mp4`, evidence in `t17-evidence.txt`.
+SQLi start 12:07:52 UTC → card #23 at +25.9 s → second alert folded in by
+12:08:48 → Approve 12:09:06 → DROP rule present, attacker `curl` exit 28,
+user 200 (checked 16 s after Approve).
 
 ## Measured results (2026-12-08)
 
@@ -106,10 +116,9 @@ no mismatch banner. Cards #10 (5503, 90 %, T1110/T1110.001) and #11 (5760,
   directly), so every check failed with "permission denied" for users outside
   the `docker` group. Fixed: `scripts/lab_check.sh` now uses
   `${DOCKER:-docker}` like the attack scripts.
-- The API logs `queued alert …` but nothing when an investigation finishes,
-  so `docker logs api` cannot show "investigated". Use the page or the audit
-  table instead. Not changed here.
+- The API logged `queued alert …` but nothing when an investigation
+  finished. Fixed in #63: one `investigated alert …` line per investigation.
 - The default NIM model worked; no `SOC_LLM_MODEL` override was needed.
-- Each attack gives one card per Wazuh alert, all proposing the same block.
-  Approving one is enough; the others stay PENDING (approving a second one
-  while the first block is active would only restart the timer).
+- Each attack gave one card per Wazuh alert, all proposing the same block.
+  Fixed in #63: one card per target IP, with the related alerts inside it;
+  while a block is active the card shows "already blocked until …".
