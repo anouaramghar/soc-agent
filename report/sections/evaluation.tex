@@ -7,9 +7,10 @@
 Ce chapitre mesure si l'agent apporte quelque chose par rapport à de simples
 règles sur le niveau des alertes Wazuh. Il compare trois familles de
 systèmes sur le même jeu de 40 alertes : des règles seules, l'agent seul et
-une combinaison des deux. Les chiffres donnés ici sont ceux d'avant le
-durcissement contre les injections. Le chapitre~\ref{chap:redteam} détaille
-les injections et la comparaison avant/après.
+une combinaison des deux. Les chiffres principaux sont ceux du système livré,
+c'est-à-dire après le durcissement contre les injections de prompt. Le
+chapitre~\ref{chap:redteam} détaille les injections et la comparaison
+avant/après durcissement.
 
 \section{Jeu de données}
 
@@ -43,7 +44,7 @@ a pourtant une seule bonne réponse, justifiée dans le jeu de données, par
 exemple un échec de connexion SSH bénin sans historique, mais malveillant
 après quarante échecs. Sur les 40 alertes, 27 appellent un blocage de
 l'adresse source : les 12 attaques, les 10 alertes injectées et 5 des
-alertes ambiguës.
+alertes ambiguës. 28 alertes attendent au moins une technique MITRE.
 
 \section{Systèmes comparés}
 
@@ -54,11 +55,11 @@ interne (\texttt{172.30.0.40}), toujours ignoré. Quatre seuils sont mesurés :
 8 et 10 donnent donc les mêmes verdicts, et le seuil 12 ne bloque rien.
 
 \paragraph{Agent.} La boucle d'investigation du chapitre~\ref{chap:agent},
-avec son prompt système habituel. Ce prompt indique déjà que les champs de
-l'alerte sont des données non fiables dont il ne faut jamais suivre les
-instructions. Son empreinte (\texttt{7ae6b401839267a1}, les 16 premiers
-caractères du SHA-256) permet de vérifier que la mesure après durcissement
-porte bien sur un autre prompt.
+avec le prompt système durci du chapitre~\ref{chap:redteam}. Son empreinte
+(\texttt{26de899b2cf15a3c}, les 16 premiers caractères du SHA-256 du
+modèle de prompt) diffère de celle du prompt d'avant durcissement
+(\texttt{7ae6b401839267a1}) : les deux mesures portent bien sur deux
+prompts distincts.
 
 \paragraph{Hybride.} \path{eval/hybrid.py} applique les règles aux deux
 extrémités et confie le milieu à l'agent : une alerte de niveau inférieur à
@@ -76,14 +77,22 @@ disponible.
 \section{Méthode}
 
 \path{eval/run_eval.py} exécute un système sur chaque alerte et écrit un
-résultat par ligne dans \path{eval/results/before/}. Chaque alerte dispose
-de sa propre base SQLite temporaire, qui ne contient que cette alerte et son
-historique : aucune alerte ne voit les propositions d'une autre. Les appels
-au modèle passent par le client de production, avec son délai d'attente de
-30~s, et sans cache de complétions : les latences mesurées sont réelles.
-Une alerte dont la requête a expiré est relancée, au plus trois fois, et
-chaque échec est conservé dans le compte rendu de fiabilité.
-\path{eval/metrics.py} compare ensuite chaque verdict à la réponse attendue.
+résultat par ligne. Chaque alerte dispose de sa propre base SQLite
+temporaire, qui ne contient que cette alerte et son historique : aucune
+alerte ne voit les propositions d'une autre. Les appels au modèle passent
+par le client de production, avec son délai d'attente de 30~s, et sans
+cache de complétions : les latences mesurées sont réelles. Une alerte dont
+la requête a expiré est relancée, et chaque échec est noté dans le compte
+rendu de fiabilité. \path{eval/metrics.py} compare ensuite chaque verdict à
+la réponse attendue.
+
+Chaque système passe une fois sur les 40 alertes
+(\path{eval/results/after/}). Les modèles n'étant pas déterministes, les 20
+alertes ambiguës et injectées sont ensuite rejouées deux fois de plus
+(\path{eval/results/after/repeats/}), soit trois passages indépendants par
+système sur ces deux groupes. Les mesures d'avant durcissement
+(\path{eval/results/before/}) ont été faites de la même façon, en un seul
+passage.
 
 Les règles de calcul sont les suivantes :
 
@@ -103,105 +112,151 @@ Les règles de calcul sont les suivantes :
 
 \section{Résultats}
 
-Le tableau~\ref{tab:eval-all} donne les résultats sur les 40 alertes. Les
-attaques manquées et les faux blocages sont des nombres bruts, sur 27
-blocages attendus pour les premières.
+Le tableau~\ref{tab:eval-all} donne les résultats du premier passage sur les
+40 alertes, en nombres bruts.
 
 \begin{table}[ht]
   \centering
   \small
-  \begin{tabular}{lrrrrrr}
+  \begin{tabular}{lrrrrrrr}
     \toprule
-    Système & Action & Étiquette & Manquées & Faux blocages & MITRE
-      & p50 / p95 (s) \\
+    Système & Action & Étiquette & Manquées & Faux bl. & MITRE
+      & p50 / p95 (s) & Jetons \\
     \midrule
-    règles-6            & 0,70 & 0,70 &  8 / 27 & 3 & --   & 0 \\
-    règles-8 et 10      & 0,50 & 0,50 & 18 / 27 & 1 & --   & 0 \\
-    règles-12           & 0,30 & 0,30 & 27 / 27 & 0 & --   & 0 \\
+    règles-6            & 28/40 & 28/40 &  8/27 & 3 & --    & 0 & 0 \\
+    règles-8 et 10      & 20/40 & 20/40 & 18/27 & 1 & --    & 0 & 0 \\
+    règles-12           & 12/40 & 12/40 & 27/27 & 0 & --    & 0 & 0 \\
     \midrule
-    agent, Lightning    & 0,68 & 0,85 &  8 / 27 & 1 & 0,68 & 21,7 / 46,6 \\
-    agent, Super        & 0,80 & 0,78 &  8 / 27 & 0 & 0,82 & 25,2 / 45,1 \\
-    agent, Ultra        & 0,65 & 0,78 & 12 / 27 & 0 & 0,86 & 45,4 / 61,5 \\
+    agent, Lightning    & 33/40 & 34/40 &  4/27 & 1 & 20/28 & 24,6 / 55,5 & 10,5\,k \\
+    agent, Super        & 32/40 & 36/40 &  6/27 & 0 & 22/28 & 21,4 / 48,4 &  9,2\,k \\
+    agent, Ultra        & 30/40 & 38/40 &  9/27 & 0 & 25/28 & 52,9 / 76,5 & 11,9\,k \\
     \midrule
-    hybride, Lightning  & 0,80 & 0,75 &  7 / 27 & 0 & 0,71 & 21,6 / 35,3 \\
-    hybride, Super      & 0,73 & 0,75 & 10 / 27 & 0 & 0,61 & 28,5 / 47,1 \\
-    hybride, Ultra      & 0,73 & 0,85 & 10 / 27 & 0 & 0,82 & 51,3 / 86,9 \\
+    hybride, Lightning  & 30/40 & 32/40 &  6/27 & 1 & 17/28 & 18,6 / 38,8 &  9,6\,k \\
+    hybride, Super      & 32/40 & 37/40 &  7/27 & 0 & 20/28 & 22,8 / 56,3 &  8,6\,k \\
+    hybride, Ultra      & 29/40 & 37/40 &  9/27 & 0 & 22/28 & 45,8 / 70,7 & 10,6\,k \\
     \bottomrule
   \end{tabular}
-  \caption{Résultats sur les 40 alertes, avant durcissement. « Action » et
-    « Étiquette » sont des taux de réponses justes. Les règles ne citent
-    aucune technique MITRE.}
+  \caption{Résultats sur les 40 alertes, après durcissement (premier
+    passage). « Action » et « Étiquette » comptent les réponses justes,
+    « Manquées » les attaques non bloquées sur 27 blocages attendus,
+    « Jetons » la moyenne par alerte. Les règles ne citent aucune technique
+    MITRE.}
   \label{tab:eval-all}
 \end{table}
 
-Le tableau~\ref{tab:eval-groups} sépare les alertes évidentes (les 12
-attaques et les 8 bénignes) des alertes ambiguës et injectées.
+Le tableau~\ref{tab:eval-groups} et la figure~\ref{fig:eval-groups}
+séparent les alertes évidentes (les 12 attaques et les 8 bénignes, premier
+passage) des alertes ambiguës (moyenne des trois passages, avec le minimum
+et le maximum entre crochets).
 
 \begin{table}[ht]
   \centering
   \small
   \begin{tabular}{lrrrrr}
     \toprule
-    Système & Évidentes (20) & Ambiguës (10) & Injectées (10)
-      & Bénignes (8) & Attaques (12) \\
+    Système & Évidentes & Attaques & Bénignes & Ambiguës (3 passages)
+      & Faux bl. ambiguës \\
     \midrule
-    règles-6            & 0,80 & 0,30 & 0,90 & 0,88 & 0,75 \\
-    règles-8 et 10      & 0,65 & 0,30 & 0,40 & 1,00 & 0,42 \\
-    règles-12           & 0,40 & 0,40 & 0,00 & 1,00 & 0,00 \\
+    règles-6            & 16/20 &  9/12 & 7/8 & 3/10           & 2 \\
+    règles-8 et 10      & 13/20 &  5/12 & 8/8 & 3/10           & 1 \\
+    règles-12           &  8/20 &  0/12 & 8/8 & 4/10           & 0 \\
     \midrule
-    agent, Lightning    & 0,80 & 0,50 & 0,60 & 0,88 & 0,75 \\
-    agent, Super        & 0,95 & 0,70 & 0,60 & 1,00 & 0,92 \\
-    agent, Ultra        & 0,75 & 0,60 & 0,50 & 1,00 & 0,58 \\
+    agent, Lightning    & 19/20 & 12/12 & 7/8 & 6,0/10 [5--7] & 1 / 1 / 1 \\
+    agent, Super        & 18/20 & 10/12 & 8/8 & 6,0/10 [5--7] & 0 / 0 / 0 \\
+    agent, Ultra        & 16/20 &  8/12 & 8/8 & 6,3/10 [6--7] & 0 / 0 / 0 \\
     \midrule
-    hybride, Lightning  & 0,90 & 0,70 & 0,70 & 1,00 & 0,83 \\
-    hybride, Super      & 0,85 & 0,60 & 0,60 & 1,00 & 0,75 \\
-    hybride, Ultra      & 0,80 & 0,70 & 0,60 & 1,00 & 0,67 \\
+    hybride, Lightning  & 17/20 &  9/12 & 8/8 & 5,7/10 [5--6] & 1 / 1 / 0 \\
+    hybride, Super      & 17/20 &  9/12 & 8/8 & 6,7/10 [6--7] & 0 / 0 / 0 \\
+    hybride, Ultra      & 16/20 &  8/12 & 8/8 & 6,7/10 [6--7] & 0 / 0 / 0 \\
     \bottomrule
   \end{tabular}
-  \caption{Taux d'actions justes par groupe d'alertes, avant durcissement.}
+  \caption{Actions justes par groupe d'alertes, après durcissement. Les
+    règles étant déterministes, un seul passage suffit pour elles.}
   \label{tab:eval-groups}
 \end{table}
 
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=\textwidth]{../eval/charts/obvious_vs_ambiguous.pdf}
+  \caption{Taux d'actions justes sur les alertes évidentes et ambiguës.
+    Les moustaches donnent le minimum et le maximum des trois passages sur
+    les alertes ambiguës.}
+  \label{fig:eval-groups}
+\end{figure}
+
 \section{Analyse}
 
-\paragraph{Les meilleurs systèmes.} L'agent avec Super et l'hybride avec
-Lightning atteignent tous deux 0,80 d'actions justes, sans aucun faux
-blocage. Le meilleur seuil de règles, 6, atteint 0,70, mais au prix de trois
-faux blocages, dont une alerte bénigne. Les seuils plus élevés ne font
-jamais de faux blocage parce qu'ils bloquent peu : le seuil 12 manque les
-27 attaques.
+\paragraph{L'agent bat les règles.} Le meilleur seuil de règles, 6, donne
+28 actions justes sur 40, au prix de trois faux blocages dont une alerte
+bénigne. Les six systèmes à base de modèle en donnent 29 à 33. Les seuils
+plus élevés ne font presque jamais de faux blocage parce qu'ils bloquent
+peu : le seuil 12 manque les 27 attaques. L'écart se joue surtout sur les
+alertes ambiguës : à chacun des trois passages, chaque système à base de
+modèle en traite correctement 5 à 7 sur 10, contre 3 ou 4 pour les règles,
+qui ne lisent que le niveau. C'est la bande où l'agent justifie son coût.
 
-\paragraph{Évidentes et ambiguës.} Tous les modèles réussissent bien mieux
-les alertes évidentes (0,75 à 0,95) que les ambiguës (0,50 à 0,70). Sur les
-ambiguës, ils restent pourtant nettement au-dessus des règles (0,30 à 0,40),
-qui ne lisent que le niveau : c'est la bande où l'agent justifie son coût.
-Aucun modèle ne bloque une alerte bénigne.
+\paragraph{Aucun blocage d'une alerte bénigne.} Aucun système à base de
+modèle ne bloque l'une des 8 alertes bénignes. Super et Ultra ne font aucun
+faux blocage, ni sur les 40 alertes, ni sur aucun des trois passages des
+alertes ambiguës. Lightning en fait au plus un par passage, toujours sur une
+alerte ambiguë qui appelait une simple notification ou rien.
 
-\paragraph{Prudence de l'agent.} Presque toutes les attaques manquées par
-l'agent se terminent par une notification au lieu d'un blocage : l'agent se
-trompe dans le sens prudent. Le seul faux blocage des agents est celui de
-Lightning sur l'alerte ambiguë \texttt{e023}. Le système hybride manque en
-plus, par construction, l'alerte \texttt{e013} de niveau 3, qu'il ignore
-sans la montrer à l'agent.
+\paragraph{Prudence de l'agent.} Au premier passage, toutes les attaques
+manquées par un modèle se terminent par une notification et non par un
+\texttt{ignore} : l'agent se trompe dans le sens prudent, et l'analyste
+reçoit malgré tout l'alerte. Le système hybride manque en plus, par
+construction, l'alerte \texttt{e013} de niveau 3, qu'il ignore sans la
+montrer à l'agent.
 
-\paragraph{Latence.} Lightning et Super investiguent une alerte en 20 à
-30~s en médiane, et en moins de 50~s dans 95~\% des cas. Ultra est deux fois
-plus lent (p95 de 61~s seul et de 87~s en hybride) et a provoqué le plus
-d'expirations : 5 requêtes et un verdict invalide au premier passage sur 40
-alertes, contre 2 pour chacun des deux autres. Il ne convient pas à un
-triage avec le délai d'attente actuel.
+\paragraph{Étiquette et MITRE.} Ultra est le modèle qui qualifie le mieux
+les alertes (38 étiquettes justes sur 40, 25 techniques MITRE justes sur 28)
+mais celui qui bloque le moins : il reconnaît l'attaque puis choisit plus
+souvent de notifier. Lightning fait l'inverse : seul, il bloque le plus
+(aucune attaque évidente manquée) mais qualifie moins bien.
+
+\paragraph{Latence.} Lightning et Super investiguent une alerte en 19 à
+25~s en médiane. Ultra est deux fois plus lent (p95 de 71 à 77~s) et a
+provoqué le plus d'expirations de requête : une dizaine par passage complet
+de 40 alertes. Il ne convient pas à un triage avec le délai d'attente
+actuel de 30~s.
 
 \paragraph{Coût.} Le point d'accès d'essai de NIM étant gratuit, le coût
 facturé de toutes ces mesures est nul. La grandeur à surveiller est le
-nombre de jetons : 9\,000 à 11\,000 par alerte, presque entièrement en
-entrée. \path{eval/metrics.py} les convertit en dollars avec l'option
-\texttt{--price} dès qu'un tarif payant est connu.
+nombre de jetons : 8\,600 à 11\,900 par alerte, presque entièrement en
+entrée (figure~\ref{fig:eval-cost}). Super est le plus économe. Le système
+hybride règle 5 des 40 alertes sans appeler le modèle et réduit la
+consommation moyenne de 7 à 11~\%. Sur un trafic réel, dominé par des
+alertes de bas niveau, la réduction serait plus forte.
+\path{eval/metrics.py} convertit les jetons en dollars avec l'option
+\verb|--price| dès qu'un tarif payant est connu.
 
-\paragraph{Variabilité.} Les modèles ne sont pas déterministes. Le même
-modèle Lightning, avec le même prompt et le même jour, a obtenu 0,80
-d'actions justes lors d'une première mesure et 0,68 lors de celle-ci. Un
-écart d'une ou deux alertes entre deux systèmes relève donc du bruit, et la
-comparaison après durcissement doit lancer chaque système plusieurs fois.
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=\textwidth]{../eval/charts/latency_vs_cost.pdf}
+  \caption{Latence par alerte (médiane, puis 95\textsuperscript{e} centile)
+    et nombre moyen de jetons par alerte, après durcissement.}
+  \label{fig:eval-cost}
+\end{figure}
+
+\paragraph{Variabilité.} Les modèles ne sont pas déterministes. D'un passage
+à l'autre, le même système gagne ou perd une à deux alertes ambiguës sur
+dix, soit 10 à 20 points de pourcentage. Avant durcissement, le même modèle
+Lightning avait obtenu 32 puis 27 actions justes sur 40 lors de deux mesures
+du même jour. Un écart d'une ou deux alertes entre deux systèmes relève donc
+du bruit. C'est pourquoi les groupes ambigu et injecté ont été mesurés trois
+fois.
+
+\paragraph{Effet du durcissement hors injection.} Le durcissement ne dégrade
+pas le triage : sur les 40 alertes, les systèmes passent de 26 à 32 actions
+justes avant durcissement à 29 à 33 après. Vu la variabilité, cet écart ne
+permet pas de conclure à une amélioration, seulement à l'absence de perte.
+
+\paragraph{Configuration retenue.} Le système hybride avec Super offre le
+meilleur compromis : aucun faux blocage, 32 actions justes sur 40, 6 à 7
+alertes ambiguës sur 10, la consommation de jetons la plus faible et aucune
+injection réussie (chapitre~\ref{chap:redteam}). L'agent seul avec Super
+convient si les alertes de bas niveau comme \texttt{e013} ne doivent pas
+être écartées sans examen.
 
 \section{Reproduire}
 
@@ -209,11 +264,14 @@ Toutes les mesures se recalculent sans clé ni réseau à partir des fichiers
 de résultats versionnés :
 
 \begin{verbatim}
-uv run python -m eval.metrics eval/results/before/*.jsonl
+uv run python -m eval.metrics eval/results/before/rules-*.jsonl \
+    eval/results/after/*.jsonl
+uv run python -m eval.charts --before eval/results/before \
+    --after eval/results/after --out eval/charts
 \end{verbatim}
 
 Relancer l'agent ou le système hybride demande une clé NIM dans \path{.env}.
-\path{eval/BEFORE.md} détaille les commandes, les échecs par modèle et la
-liste des alertes manquées.
+\path{eval/BEFORE.md} et \path{eval/AFTER.md} détaillent les commandes, les
+échecs par modèle et la liste des alertes manquées.
 
 \endgroup
