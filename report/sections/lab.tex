@@ -68,7 +68,7 @@ donne accès à l'API Wazuh via le réseau de gestion. Avant de lancer Wazuh,
 \path{lab/wazuh/lab-entrypoint} installe un filtre IPv4 et IPv6 qui rejette
 les connexions aux ports~1515 et~55000 lorsqu'elles arrivent par une interface
 autre que \texttt{mgmt0}. Ainsi, la présence du gestionnaire sur le pont de
-trafic ne rend pas son API ni son service d'enrôlement accessibles à
+trafic ne rend ni son API ni son service d'enrôlement accessibles à
 \texttt{attacker}.
 
 Compose transmet au gestionnaire un compte d'API propre au laboratoire et
@@ -168,7 +168,7 @@ accessible depuis \texttt{attacker} et que les ports sensibles du
 gestionnaire sont isolés. Il compare aussi la consommation réelle des quatre
 conteneurs du laboratoire hors service \texttt{api} au seuil de
 2{,}2~Go. Un événement SSH synthétique marqué permet de vérifier qu'une
-alerte apparaît dans le journal du gestionnaire. Avec l'option
+alerte apparaît dans le journal du gestionnaire. Avec la variable d'environnement
 \path{LAB_CHECK_WEBHOOK=1}, le script cherche aussi un retour HTTP~2xx
 dans le journal de l'intégration pour le même identifiant.
 

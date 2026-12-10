@@ -93,7 +93,7 @@ aussi les adresses individuelles suivantes.
 
 Même en présence d'une approbation, une adresse protégée est refusée avant
 tout appel à Wazuh. L'exécuteur exige aussi que la cible corresponde à l'IP source enregistrée
-pour l'alerte. Il vérifie ensuite que celle-ci contient un identifiant d'agent géré et que l'agent est actif dans Wazuh avec le nom
+pour l'alerte. Il vérifie ensuite que l'alerte contient un identifiant d'agent géré et que l'agent est actif dans Wazuh avec le nom
 enregistré dans l'alerte. L'opérateur conserve ainsi le contrôle de la
 décision et l'exécuteur applique des restrictions indépendantes du verdict.
 
@@ -101,9 +101,9 @@ décision et l'exécuteur applique des restrictions indépendantes du verdict.
 
 Le client de \path{executor/wazuh.py} utilise HTTPS. Il obtient un JWT
 par authentification du compte d'API auprès de
-\path{POST /security/user/authenticate}, conserve le jeton en mémoire et
+\texttt{POST}~\path{/security/user/authenticate}, conserve le jeton en mémoire et
 le renouvelle si une requête reçoit un retour HTTP~401. Après vérification
-de l'agent, il appelle \path{PUT /active-response} en sélectionnant cet
+de l'agent, il appelle \texttt{PUT}~\path{/active-response} en sélectionnant cet
 agent seul avec le paramètre \path{agents_list}. Le corps de la requête
 porte le nom de la commande et l'adresse à bloquer dans
 \path{alert.data.srcip}.

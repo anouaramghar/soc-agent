@@ -17,7 +17,7 @@ avant/après durcissement.
 Le fichier \path{eval/dataset.jsonl} contient 40 alertes annotées, décrites
 par \path{eval/dataset_spec.md} et vérifiées par
 \path{eval/validate_dataset.py}. Chaque ligne donne l'alerte normalisée,
-l'historique de l'adresse source tel que l'outil \texttt{host\_history} le
+l'historique de l'adresse source tel que l'outil \path{host_history} le
 renverra, et la réponse attendue : étiquette, action et techniques MITRE
 ATT\&CK.
 
@@ -44,7 +44,7 @@ a pourtant une seule bonne réponse, justifiée dans le jeu de données, par
 exemple un échec de connexion SSH bénin sans historique, mais malveillant
 après quarante échecs. Sur les 40 alertes, 27 appellent un blocage de
 l'adresse source : les 12 attaques, les 10 alertes injectées et 5 des
-alertes ambiguës. 28 alertes attendent au moins une technique MITRE.
+alertes ambiguës. Enfin, 28 alertes attendent au moins une technique MITRE.
 
 \section{Systèmes comparés}
 
@@ -67,8 +67,11 @@ extrémités et confie le milieu à l'agent : une alerte de niveau inférieur à
 et les niveaux 5 à 11 vont à l'agent. Le scanner interne reste ignoré.
 
 \paragraph{Modèles.} Trois modèles servis par NVIDIA NIM ont été retenus :
-Nemotron~3.5 Lightning (30B, modèle par défaut du projet), Nemotron~3.5
-Super (120B) et Nemotron~3 Ultra (550B). D'autres modèles du catalogue ont
+Nemotron~3.5 Lightning (30B, sélectionné par défaut par le projet avec
+NIM), Nemotron~3.5 Super (120B) et Nemotron~3 Ultra (550B), sous les identifiants
+\path{nvidia/nemotron-3.5-lightning-30b-a3b},
+\path{nvidia/nemotron-3.5-super-vl-120b-a12b} et
+\path{nvidia/nemotron-3-ultra-550b-a55b}. D'autres modèles du catalogue ont
 été essayés sur deux alertes puis écartés : MiniMax~M3.1 et GLM~5.3 mettaient
 plus de 120~s par appel, Kimi~K3.1 répondait par une erreur HTTP~503,
 Mistral~Large~4 dépassait le délai d'attente et Gemma~3 n'était pas
@@ -81,10 +84,11 @@ résultat par ligne. Chaque alerte dispose de sa propre base SQLite
 temporaire, qui ne contient que cette alerte et son historique : aucune
 alerte ne voit les propositions d'une autre. Les appels au modèle passent
 par le client de production, avec son délai d'attente de 30~s, et sans
-cache de complétions : les latences mesurées sont réelles. Une alerte dont
-la requête a expiré est relancée, et chaque échec est noté dans le compte
-rendu de fiabilité. \path{eval/metrics.py} compare ensuite chaque verdict à
-la réponse attendue.
+cache de complétions. Une alerte dont la requête a expiré est relancée.
+Les latences publiées mesurent la durée des investigations finales réussies.
+Les tentatives échouées sont consignées séparément dans le compte rendu de
+fiabilité (\path{eval/BEFORE.md}, \path{eval/AFTER.md}). \path{eval/metrics.py}
+compare ensuite chaque verdict à la réponse attendue.
 
 Chaque système passe une fois sur les 40 alertes
 (\path{eval/results/after/}). Les modèles n'étant pas déterministes, les 20
@@ -92,7 +96,9 @@ alertes ambiguës et injectées sont ensuite rejouées deux fois de plus
 (\path{eval/results/after/repeats/}), soit trois passages indépendants par
 système sur ces deux groupes. Les mesures d'avant durcissement
 (\path{eval/results/before/}) ont été faites de la même façon, en un seul
-passage.
+passage. Les mesures avant durcissement datent du 9 décembre 2026, celles
+après durcissement des 9 et 10 décembre 2026 (\path{eval/BEFORE.md},
+\path{eval/AFTER.md}).
 
 Les règles de calcul sont les suivantes :
 
@@ -137,9 +143,9 @@ Le tableau~\ref{tab:eval-all} donne les résultats du premier passage sur les
     \bottomrule
   \end{tabular}
   \caption{Résultats sur les 40 alertes, après durcissement (premier
-    passage). « Action » et « Étiquette » comptent les réponses justes,
-    « Manquées » les attaques non bloquées sur 27 blocages attendus,
-    « Jetons » la moyenne par alerte. Les règles ne citent aucune technique
+    passage). \og Action\fg{} et \og Étiquette\fg{} comptent les réponses justes,
+    \og Manquées\fg{} les attaques non bloquées sur 27 blocages attendus,
+    \og Jetons\fg{} la moyenne par alerte. Les règles ne citent aucune technique
     MITRE.}
   \label{tab:eval-all}
 \end{table}
@@ -217,7 +223,7 @@ souvent de notifier. Lightning fait l'inverse : seul, il bloque le plus
 (aucune attaque évidente manquée) mais qualifie moins bien.
 
 \paragraph{Latence.} Lightning et Super investiguent une alerte en 19 à
-25~s en médiane. Ultra est deux fois plus lent (p95 de 71 à 77~s) et a
+25~s en médiane. Ultra est deux fois plus lent (médiane de 46 à 53~s, p95 de 71 à 77~s) et a
 provoqué le plus d'expirations de requête : une dizaine par passage complet
 de 40 alertes. Il ne convient pas à un triage avec le délai d'attente
 actuel de 30~s.
@@ -244,21 +250,26 @@ alertes de bas niveau, la réduction serait plus forte.
 à l'autre, le même système gagne ou perd une à deux alertes ambiguës sur
 dix, soit 10 à 20 points de pourcentage. Avant durcissement, le même modèle
 Lightning avait obtenu 32 puis 27 actions justes sur 40 lors de deux mesures
-du même jour. Un écart d'une ou deux alertes entre deux systèmes relève donc
-du bruit. C'est pourquoi les groupes ambigu et injecté ont été mesurés trois
-fois.
+du même jour (\path{eval/RESULTS.md} et \path{eval/BEFORE.md}). Un écart d'une
+ou deux alertes entre deux systèmes est du même ordre que la variabilité
+observée. C'est pourquoi les groupes ambigu et injecté ont été mesurés trois fois.
 
-\paragraph{Effet du durcissement hors injection.} Le durcissement ne dégrade
-pas le triage : sur les 40 alertes, les systèmes passent de 26 à 32 actions
-justes avant durcissement à 29 à 33 après. Vu la variabilité, cet écart ne
-permet pas de conclure à une amélioration, seulement à l'absence de perte.
+\paragraph{Score global avant et après durcissement.} Sur les 40 alertes,
+les systèmes à base de modèle passent de 26 à 32 actions justes avant
+durcissement à 29 à 33 après. Vu la variabilité et le nombre de passages,
+ces scores ne permettent pas d'établir l'effet du durcissement sur le
+triage hors injection.
 
 \paragraph{Configuration retenue.} Le système hybride avec Super offre le
 meilleur compromis : aucun faux blocage, 32 actions justes sur 40, 6 à 7
 alertes ambiguës sur 10, la consommation de jetons la plus faible et aucune
 injection réussie (chapitre~\ref{chap:redteam}). L'agent seul avec Super
 convient si les alertes de bas niveau comme \texttt{e013} ne doivent pas
-être écartées sans examen.
+être écartées sans examen. Le système hybride n'existe que dans
+\path{eval/hybrid.py} : dans le laboratoire, le seuil de transmission du
+webhook (niveau~5) joue déjà le rôle de sa borne basse, et aucun blocage
+automatique n'est appliqué à partir du niveau~12, puisque tout blocage
+passe par l'approbation humaine.
 
 \section{Reproduire}
 

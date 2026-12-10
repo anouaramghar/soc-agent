@@ -11,12 +11,13 @@ doivent être lus avec les limites suivantes.
 dont 10 ambiguës et 10 injectées. Dans ces deux groupes, une seule alerte
 vaut 10 points de pourcentage, et la variabilité observée entre deux
 passages d'un même système est d'une à deux alertes. Les différences de
-cet ordre entre deux systèmes ne sont pas significatives. Chaque alerte
-reprend une vraie alerte capturée dans le lab, dont seuls l'adresse,
+cet ordre entre deux systèmes sont comparables à la variabilité observée.
+Chaque alerte
+reprend une vraie alerte capturée dans le laboratoire, dont seuls l'adresse,
 l'utilisateur ou la charge ont été modifiés, et la réponse attendue a été
 annotée par l'équipe : elle reflète notre jugement.
 
-\paragraph{Un lab, pas un réseau de production.} Le lab compte une seule
+\paragraph{Un laboratoire, pas un réseau de production.} Le laboratoire compte une seule
 machine surveillée, un attaquant, un utilisateur légitime et un scanner
 interne, sur un réseau Docker. Le trafic y est bien plus calme qu'en
 production, où dominent les alertes de bas niveau. Le comportement de
@@ -43,6 +44,14 @@ de la variabilité, pas un intervalle de confiance. Les résultats valent
 pour ces trois modèles, à cette date ; un autre modèle ou une nouvelle
 version demande une nouvelle mesure.
 
+\paragraph{Des journaux envoyés à un fournisseur externe.} Les mesures
+utilisent NVIDIA NIM. Le laboratoire peut utiliser NVIDIA NIM ou OpenRouter
+selon \path{SOC_LLM_PROVIDER}. Le fournisseur reçoit l'alerte normalisée,
+dont le journal brut et la description sont tronqués après 512~caractères
+(\path{agent/llm.py}, \path{agent/loop.py}). Les données proviennent du
+laboratoire. La confidentialité des journaux reste à traiter avant un
+déploiement sur un SOC réel.
+
 \paragraph{Un coût seulement estimé.} Le point d'accès d'essai étant
 gratuit, aucun coût réel n'a été payé. Le nombre de jetons par alerte
 permet une estimation, à condition de connaître un tarif payant.
@@ -56,6 +65,6 @@ aurait demandé plus d'éléments.
 \paragraph{L'humain n'a pas été évalué.} Le système repose sur le visa d'un
 analyste, mais aucune mesure n'a été faite avec de vrais analystes : temps
 de décision, erreurs de validation, ou fatigue face à de nombreuses
-propositions. Dans le lab, toutes les cartes ont été visées par l'équipe.
+propositions. Dans le laboratoire, toutes les cartes ont été visées par l'équipe.
 
 \endgroup
