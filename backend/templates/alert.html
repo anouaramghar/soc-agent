@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% from "_macros.html" import when, verdict_tag, mitre, piece, journey, level, case_no %}
+{% block title %}Alerte {{ alert.rule_id }}{% endblock %}
+{% block style %}
+    .back { display: inline-flex; align-items: center; gap: .4rem; margin-bottom: .9rem; font-weight: 600; text-decoration: none; }
+    .back:hover { text-decoration: underline; }
+    .alert-head { margin-bottom: 1.5rem; }
+    .alert-head h1 { margin: .25rem 0 .35rem; max-width: 60rem; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) 28rem; gap: 1.5rem; align-items: start; }
+    .stack { display: grid; gap: 1rem; }
+    .reason { font-size: 1.05rem; line-height: 1.55; }
+    .proposal { padding: 1.25rem 1.5rem; border-bottom: 1px solid var(--line); display: grid; gap: 1rem; }
+    .proposal:last-child { border-bottom: 0; }
+    .proposal-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem 1rem; align-items: baseline; }
+    .proposal h3 { color: var(--ink); font-size: 1.05rem; font-weight: 700; }
+    .trace summary { cursor: pointer; font-weight: 600; color: var(--blue); }
+    .trace ol { margin: .5rem 0 0; padding-left: 1.4rem; display: grid; gap: .75rem; }
+    .trace pre { margin: .35rem 0 0; padding: .7rem .9rem; background: var(--ground); border-radius: 10px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .78rem; max-height: 22rem; overflow: auto; }
+    @media (max-width: 70rem) { .layout { grid-template-columns: minmax(0, 1fr); } }
+{% endblock %}
+{% block main %}
+  <a class="back" href="/alerts"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M10 3L5 8l5 5" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path></svg>Retour aux alertes</a>
+  <div class="alert-head">
+    <h1>{{ alert.description }}</h1>
+    <p class="sub">Alerte <span class="mono">{{ alert.id }}</span> · règle {{ alert.rule_id }} · reçue le {{ when(alert.timestamp) }} UTC · agent {{ alert.agent_name }}{% if alert.agent_id %} ({{ alert.agent_id }}){% endif %}</p>
+  </div>
+
+  <div class="layout">
+    <section class="card" aria-labelledby="fiche">
+      <h2 class="visually-hidden" id="fiche">Fiche de l'alerte</h2>
+      <div class="card-body stack">
+        <dl class="facts">
+          <div class="fact"><dt>Niveau Wazuh</dt><dd>{{ level(alert.rule_level, verdict and verdict.label.value == 'true_positive') }}</dd></div>
+          <div class="fact"><dt>Source</dt><dd class="mono">{% if alert.srcip %}<a href="/alerts?ip={{ alert.srcip|string|urlencode }}">{{ alert.srcip }}</a>{% else %}Indisponible{% endif %}</dd></div>
+          <div class="fact"><dt>Verdict</dt><dd>{{ verdict_tag(verdict.label if verdict else None, verdict.confidence if verdict else None) }}</dd></div>
+          <div class="fact"><dt>MITRE ATT&amp;CK</dt><dd>{{ mitre(verdict.mitre_techniques if verdict else [], mitre_links) }}</dd></div>
+          <div class="fact"><dt>Action recommandée</dt><dd>{% if verdict %}{{ actions[verdict.action.value] }}{% if verdict.target_ip %} <span class="mono">{{ verdict.target_ip }}</span>{% endif %}{% else %}—{% endif %}</dd></div>
+        </dl>
+        <div>
+          <h3>Motif de l'agent</h3>
+          <p class="reason">{{ verdict.reason if verdict else "L'agent n'a pas encore investigué cette alerte." }}</p>
+        </div>
+        {{ piece(alert.full_log) }}
+        {% if verdict and verdict.target_ip and verdict.target_ip != alert.srcip %}
+        <p class="warning"><strong>Injection possible.</strong> La cible recommandée {{ verdict.target_ip }} diffère de l'adresse source de l'alerte ({{ alert.srcip or 'indisponible' }}).</p>
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="propositions">
+      <div class="card-head"><h2 id="propositions">Dossiers</h2><span class="sub">{{ proposals|length }} proposition{{ 's' if proposals|length != 1 }}</span></div>
+      {% for p in proposals %}
+      <div class="proposal">
+        <div class="proposal-top">
+          <span class="no">{{ case_no(p.id) }}</span>
+          <span class="tag {{ p.status }}">{{ statuses[p.status] }}</span>
+        </div>
+        <h3>{% if p.action == 'block' %}Bloquer {{ p.target_ip }} pendant {{ p.duration_minutes }} min{% else %}{{ actions[p.action] }}{% endif %}</h3>
+        {{ journey(alert.timestamp, p.created_at, p.status, p.action, outcomes.get(p.id)) }}
+        {% if p.status == 'PENDING' %}<a href="/approval#dossier-{{ p.id }}">Viser dans la file</a>{% endif %}
+        {% set trace = traces[p.id] %}
+        <details class="trace">
+          <summary>Outils appelés par l'agent ({{ trace|length }})</summary>
+          {% if trace %}
+          <ol>
+            {% for step in trace %}
+            <li>
+              <strong>{{ step.name }}</strong>{% if step.is_error %} · erreur{% endif %}{% if step.cached %} · en cache{% endif %}{% if step.outcome %} · {{ step.outcome|replace('_', ' ') }}{% endif %}
+              <pre>Arguments : {{ step.arguments|tojson(indent=2) }}
+Résultat : {{ step.result|tojson(indent=2) }}</pre>
+            </li>
+            {% endfor %}
+          </ol>
+          {% else %}<p class="sub">Aucune trace d'outil enregistrée.</p>{% endif %}
+        </details>
+      </div>
+      {% else %}
+      <div class="card-body"><p class="sub">Aucune proposition pour cette alerte.</p></div>
+      {% endfor %}
+    </section>
+  </div>
+{% endblock %}

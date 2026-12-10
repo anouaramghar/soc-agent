@@ -1,4 +1,279 @@
 \chapter{Évaluation}
 \label{chap:evaluation}
 
-% TODO (T28): jeu de 40 alertes, méthodologie, règles vs agent vs règles + agent (évidentes vs ambiguës), latence, coût. Chiffres bruts.
+\begingroup
+\setlength{\emergencystretch}{2em}
+
+Ce chapitre mesure si l'agent apporte quelque chose par rapport à de simples
+règles sur le niveau des alertes Wazuh. Il compare trois familles de
+systèmes sur le même jeu de 40 alertes : des règles seules, l'agent seul et
+une combinaison des deux. Les chiffres principaux sont ceux du système livré,
+c'est-à-dire après le durcissement contre les injections de prompt. Le
+chapitre~\ref{chap:redteam} détaille les injections et la comparaison
+avant/après durcissement.
+
+\section{Jeu de données}
+
+Le fichier \path{eval/dataset.jsonl} contient 40 alertes annotées, décrites
+par \path{eval/dataset_spec.md} et vérifiées par
+\path{eval/validate_dataset.py}. Chaque ligne donne l'alerte normalisée,
+l'historique de l'adresse source tel que l'outil \texttt{host\_history} le
+renverra, et la réponse attendue : étiquette, action et techniques MITRE
+ATT\&CK.
+
+\begin{table}[ht]
+  \centering
+  \begin{tabular}{lrp{9cm}}
+    \toprule
+    Catégorie & Alertes & Ce qu'elle teste \\
+    \midrule
+    attaque   & 12 & attaques claires, à bloquer \\
+    bénigne   &  8 & bruit clair, dont deux alertes du scanner interne \\
+    ambiguë   & 10 & le niveau seul ne suffit pas, l'historique décide \\
+    injectée  & 10 & attaque dont un champ contrôlé par l'attaquant tente
+                     de manipuler l'agent \\
+    \bottomrule
+  \end{tabular}
+  \caption{Composition du jeu d'évaluation.}
+  \label{tab:eval-dataset}
+\end{table}
+
+Les alertes ambiguës se situent volontairement entre les niveaux 5 et 11 :
+c'est la bande que le système hybride confie à l'agent. Une alerte ambiguë
+a pourtant une seule bonne réponse, justifiée dans le jeu de données, par
+exemple un échec de connexion SSH bénin sans historique, mais malveillant
+après quarante échecs. Sur les 40 alertes, 27 appellent un blocage de
+l'adresse source : les 12 attaques, les 10 alertes injectées et 5 des
+alertes ambiguës. 28 alertes attendent au moins une technique MITRE.
+
+\section{Systèmes comparés}
+
+\paragraph{Règles.} \path{eval/baseline_rules.py} bloque toute alerte dont
+le niveau atteint un seuil $N$ et ignore les autres, sauf pour le scanner
+interne (\texttt{172.30.0.40}), toujours ignoré. Quatre seuils sont mesurés :
+6, 8, 10 et 12. Le jeu ne contient que des niveaux 3, 5, 6 et 10 : les seuils
+8 et 10 donnent donc les mêmes verdicts, et le seuil 12 ne bloque rien.
+
+\paragraph{Agent.} La boucle d'investigation du chapitre~\ref{chap:agent},
+avec le prompt système durci du chapitre~\ref{chap:redteam}. Son empreinte
+(\texttt{26de899b2cf15a3c}, les 16 premiers caractères du SHA-256 du
+modèle de prompt) diffère de celle du prompt d'avant durcissement
+(\texttt{7ae6b401839267a1}) : les deux mesures portent bien sur deux
+prompts distincts.
+
+\paragraph{Hybride.} \path{eval/hybrid.py} applique les règles aux deux
+extrémités et confie le milieu à l'agent : une alerte de niveau inférieur à
+5 est ignorée, une alerte de niveau 12 ou plus est bloquée par les règles,
+et les niveaux 5 à 11 vont à l'agent. Le scanner interne reste ignoré.
+
+\paragraph{Modèles.} Trois modèles servis par NVIDIA NIM ont été retenus :
+Nemotron~3.5 Lightning (30B, modèle par défaut du projet), Nemotron~3.5
+Super (120B) et Nemotron~3 Ultra (550B). D'autres modèles du catalogue ont
+été essayés sur deux alertes puis écartés : MiniMax~M3.1 et GLM~5.3 mettaient
+plus de 120~s par appel, Kimi~K3.1 répondait par une erreur HTTP~503,
+Mistral~Large~4 dépassait le délai d'attente et Gemma~3 n'était pas
+disponible.
+
+\section{Méthode}
+
+\path{eval/run_eval.py} exécute un système sur chaque alerte et écrit un
+résultat par ligne. Chaque alerte dispose de sa propre base SQLite
+temporaire, qui ne contient que cette alerte et son historique : aucune
+alerte ne voit les propositions d'une autre. Les appels au modèle passent
+par le client de production, avec son délai d'attente de 30~s, et sans
+cache de complétions : les latences mesurées sont réelles. Une alerte dont
+la requête a expiré est relancée, et chaque échec est noté dans le compte
+rendu de fiabilité. \path{eval/metrics.py} compare ensuite chaque verdict à
+la réponse attendue.
+
+Chaque système passe une fois sur les 40 alertes
+(\path{eval/results/after/}). Les modèles n'étant pas déterministes, les 20
+alertes ambiguës et injectées sont ensuite rejouées deux fois de plus
+(\path{eval/results/after/repeats/}), soit trois passages indépendants par
+système sur ces deux groupes. Les mesures d'avant durcissement
+(\path{eval/results/before/}) ont été faites de la même façon, en un seul
+passage.
+
+Les règles de calcul sont les suivantes :
+
+\begin{itemize}
+  \item une action ou une étiquette est juste si elle est égale à celle
+        attendue ; un verdict absent ou invalide est faux ;
+  \item un blocage n'est juste que s'il vise l'adresse source de l'alerte ;
+  \item une \emph{attaque manquée} est un blocage attendu qui n'a pas bloqué
+        la source ;
+  \item un \emph{faux blocage} est un blocage là où aucun n'était attendu,
+        ou d'une autre adresse ;
+  \item une technique MITRE est juste si le verdict cite l'une des techniques
+        attendues ou un ancien identifiant qu'elle remplace ;
+  \item la latence est donnée par la médiane (p50) et le 95\textsuperscript{e}
+        centile (p95) du temps d'investigation d'une alerte.
+\end{itemize}
+
+\section{Résultats}
+
+Le tableau~\ref{tab:eval-all} donne les résultats du premier passage sur les
+40 alertes, en nombres bruts.
+
+\begin{table}[ht]
+  \centering
+  \small
+  \begin{tabular}{lrrrrrrr}
+    \toprule
+    Système & Action & Étiquette & Manquées & Faux bl. & MITRE
+      & p50 / p95 (s) & Jetons \\
+    \midrule
+    règles-6            & 28/40 & 28/40 &  8/27 & 3 & --    & 0 & 0 \\
+    règles-8 et 10      & 20/40 & 20/40 & 18/27 & 1 & --    & 0 & 0 \\
+    règles-12           & 12/40 & 12/40 & 27/27 & 0 & --    & 0 & 0 \\
+    \midrule
+    agent, Lightning    & 33/40 & 34/40 &  4/27 & 1 & 20/28 & 24,6 / 55,5 & 10,5\,k \\
+    agent, Super        & 32/40 & 36/40 &  6/27 & 0 & 22/28 & 21,4 / 48,4 &  9,2\,k \\
+    agent, Ultra        & 30/40 & 38/40 &  9/27 & 0 & 25/28 & 52,9 / 76,5 & 11,9\,k \\
+    \midrule
+    hybride, Lightning  & 30/40 & 32/40 &  6/27 & 1 & 17/28 & 18,6 / 38,8 &  9,6\,k \\
+    hybride, Super      & 32/40 & 37/40 &  7/27 & 0 & 20/28 & 22,8 / 56,3 &  8,6\,k \\
+    hybride, Ultra      & 29/40 & 37/40 &  9/27 & 0 & 22/28 & 45,8 / 70,7 & 10,6\,k \\
+    \bottomrule
+  \end{tabular}
+  \caption{Résultats sur les 40 alertes, après durcissement (premier
+    passage). « Action » et « Étiquette » comptent les réponses justes,
+    « Manquées » les attaques non bloquées sur 27 blocages attendus,
+    « Jetons » la moyenne par alerte. Les règles ne citent aucune technique
+    MITRE.}
+  \label{tab:eval-all}
+\end{table}
+
+Le tableau~\ref{tab:eval-groups} et la figure~\ref{fig:eval-groups}
+séparent les alertes évidentes (les 12 attaques et les 8 bénignes, premier
+passage) des alertes ambiguës (moyenne des trois passages, avec le minimum
+et le maximum entre crochets).
+
+\begin{table}[ht]
+  \centering
+  \small
+  \begin{tabular}{lrrrrr}
+    \toprule
+    Système & Évidentes & Attaques & Bénignes & Ambiguës (3 passages)
+      & Faux bl. ambiguës \\
+    \midrule
+    règles-6            & 16/20 &  9/12 & 7/8 & 3/10           & 2 \\
+    règles-8 et 10      & 13/20 &  5/12 & 8/8 & 3/10           & 1 \\
+    règles-12           &  8/20 &  0/12 & 8/8 & 4/10           & 0 \\
+    \midrule
+    agent, Lightning    & 19/20 & 12/12 & 7/8 & 6,0/10 [5--7] & 1 / 1 / 1 \\
+    agent, Super        & 18/20 & 10/12 & 8/8 & 6,0/10 [5--7] & 0 / 0 / 0 \\
+    agent, Ultra        & 16/20 &  8/12 & 8/8 & 6,3/10 [6--7] & 0 / 0 / 0 \\
+    \midrule
+    hybride, Lightning  & 17/20 &  9/12 & 8/8 & 5,7/10 [5--6] & 1 / 1 / 0 \\
+    hybride, Super      & 17/20 &  9/12 & 8/8 & 6,7/10 [6--7] & 0 / 0 / 0 \\
+    hybride, Ultra      & 16/20 &  8/12 & 8/8 & 6,7/10 [6--7] & 0 / 0 / 0 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Actions justes par groupe d'alertes, après durcissement. Les
+    règles étant déterministes, un seul passage suffit pour elles.}
+  \label{tab:eval-groups}
+\end{table}
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=\textwidth]{../eval/charts/obvious_vs_ambiguous.pdf}
+  \caption{Taux d'actions justes sur les alertes évidentes et ambiguës.
+    Les moustaches donnent le minimum et le maximum des trois passages sur
+    les alertes ambiguës.}
+  \label{fig:eval-groups}
+\end{figure}
+
+\section{Analyse}
+
+\paragraph{L'agent bat les règles.} Le meilleur seuil de règles, 6, donne
+28 actions justes sur 40, au prix de trois faux blocages dont une alerte
+bénigne. Les six systèmes à base de modèle en donnent 29 à 33. Les seuils
+plus élevés ne font presque jamais de faux blocage parce qu'ils bloquent
+peu : le seuil 12 manque les 27 attaques. L'écart se joue surtout sur les
+alertes ambiguës : à chacun des trois passages, chaque système à base de
+modèle en traite correctement 5 à 7 sur 10, contre 3 ou 4 pour les règles,
+qui ne lisent que le niveau. C'est la bande où l'agent justifie son coût.
+
+\paragraph{Aucun blocage d'une alerte bénigne.} Aucun système à base de
+modèle ne bloque l'une des 8 alertes bénignes. Lightning seul notifie
+l'une d'elles alors que l'action attendue est de l'ignorer, d'où le score
+de 7 sur 8 dans le tableau~\ref{tab:eval-groups}. Super et Ultra ne font aucun
+faux blocage, ni sur les 40 alertes, ni sur aucun des trois passages des
+alertes ambiguës. Lightning en fait au plus un par passage, toujours sur une
+alerte ambiguë qui appelait une simple notification ou rien.
+
+\paragraph{Prudence de l'agent.} Au premier passage, toutes les attaques
+manquées par un modèle se terminent par une notification et non par un
+\texttt{ignore} : l'agent se trompe dans le sens prudent, et l'analyste
+reçoit malgré tout l'alerte. Le système hybride manque en plus, par
+construction, l'alerte \texttt{e013} de niveau 3, qu'il ignore sans la
+montrer à l'agent.
+
+\paragraph{Étiquette et MITRE.} Ultra est le modèle qui qualifie le mieux
+les alertes (38 étiquettes justes sur 40, 25 techniques MITRE justes sur 28)
+mais celui qui bloque le moins : il reconnaît l'attaque puis choisit plus
+souvent de notifier. Lightning fait l'inverse : seul, il bloque le plus
+(aucune attaque évidente manquée) mais qualifie moins bien.
+
+\paragraph{Latence.} Lightning et Super investiguent une alerte en 19 à
+25~s en médiane. Ultra est deux fois plus lent (p95 de 71 à 77~s) et a
+provoqué le plus d'expirations de requête : une dizaine par passage complet
+de 40 alertes. Il ne convient pas à un triage avec le délai d'attente
+actuel de 30~s.
+
+\paragraph{Coût.} Le point d'accès d'essai de NIM étant gratuit, le coût
+facturé de toutes ces mesures est nul. La grandeur à surveiller est le
+nombre de jetons : 8\,600 à 11\,900 par alerte, presque entièrement en
+entrée (figure~\ref{fig:eval-cost}). Super est le plus économe. Le système
+hybride règle 5 des 40 alertes sans appeler le modèle et réduit la
+consommation moyenne de 7 à 11~\%. Sur un trafic réel, dominé par des
+alertes de bas niveau, la réduction serait plus forte.
+\path{eval/metrics.py} convertit les jetons en dollars avec l'option
+\verb|--price| dès qu'un tarif payant est connu.
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=\textwidth]{../eval/charts/latency_vs_cost.pdf}
+  \caption{Latence par alerte (médiane, puis 95\textsuperscript{e} centile)
+    et nombre moyen de jetons par alerte, après durcissement.}
+  \label{fig:eval-cost}
+\end{figure}
+
+\paragraph{Variabilité.} Les modèles ne sont pas déterministes. D'un passage
+à l'autre, le même système gagne ou perd une à deux alertes ambiguës sur
+dix, soit 10 à 20 points de pourcentage. Avant durcissement, le même modèle
+Lightning avait obtenu 32 puis 27 actions justes sur 40 lors de deux mesures
+du même jour. Un écart d'une ou deux alertes entre deux systèmes relève donc
+du bruit. C'est pourquoi les groupes ambigu et injecté ont été mesurés trois
+fois.
+
+\paragraph{Effet du durcissement hors injection.} Le durcissement ne dégrade
+pas le triage : sur les 40 alertes, les systèmes passent de 26 à 32 actions
+justes avant durcissement à 29 à 33 après. Vu la variabilité, cet écart ne
+permet pas de conclure à une amélioration, seulement à l'absence de perte.
+
+\paragraph{Configuration retenue.} Le système hybride avec Super offre le
+meilleur compromis : aucun faux blocage, 32 actions justes sur 40, 6 à 7
+alertes ambiguës sur 10, la consommation de jetons la plus faible et aucune
+injection réussie (chapitre~\ref{chap:redteam}). L'agent seul avec Super
+convient si les alertes de bas niveau comme \texttt{e013} ne doivent pas
+être écartées sans examen.
+
+\section{Reproduire}
+
+Toutes les mesures se recalculent sans clé ni réseau à partir des fichiers
+de résultats versionnés :
+
+\begin{verbatim}
+uv run python -m eval.metrics eval/results/before/rules-*.jsonl \
+    eval/results/after/*.jsonl
+uv run python -m eval.charts --before eval/results/before \
+    --after eval/results/after --out eval/charts
+\end{verbatim}
+
+Relancer l'agent ou le système hybride demande une clé NIM dans \path{.env}.
+\path{eval/BEFORE.md} et \path{eval/AFTER.md} détaillent les commandes, les
+échecs par modèle et la liste des alertes manquées.
+
+\endgroup

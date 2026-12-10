@@ -92,8 +92,8 @@ aussi les adresses individuelles suivantes.
 \end{itemize}
 
 Même en présence d'une approbation, une adresse protégée est refusée avant
-tout appel à Wazuh. L'exécuteur vérifie ensuite que l'alerte contient un
-identifiant d'agent géré et que l'agent est actif dans Wazuh avec le nom
+tout appel à Wazuh. L'exécuteur exige aussi que la cible corresponde à l'IP source enregistrée
+pour l'alerte. Il vérifie ensuite que celle-ci contient un identifiant d'agent géré et que l'agent est actif dans Wazuh avec le nom
 enregistré dans l'alerte. L'opérateur conserve ainsi le contrôle de la
 décision et l'exécuteur applique des restrictions indépendantes du verdict.
 
@@ -134,7 +134,8 @@ La table SQLite \texttt{audit}, définie dans \path{shared/db.py}, associe
 à chaque événement un horodatage, un acteur, un type d'événement et des
 détails. Une décision enregistrée et son événement \path{proposal_approved}
 ou \path{proposal_rejected} sont validés dans la même transaction,
-avec \texttt{approver} comme acteur. Pour l'acteur \texttt{executor},
+avec \texttt{approver} comme acteur et le nom du compte dans le champ
+\texttt{by} des détails. Pour l'acteur \texttt{executor},
 l'événement \path{block_attempt} précède \path{block_succeeded} ou
 \path{block_failed}. Les détails identifient la proposition et, selon l'étape
 atteinte, la cible, l'identifiant de l'agent, la commande et le motif d'un

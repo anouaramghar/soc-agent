@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% from "_macros.html" import journey %}
+{% block title %}Connexion{% endblock %}
+{% block style %}
+    .login { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+    .story { padding: clamp(2rem, 6vw, 5.5rem); display: flex; flex-direction: column; justify-content: center; gap: 2.5rem; }
+    .brand { font-size: 1.35rem; }
+    .story h1 { font-size: clamp(2.2rem, 4vw, 3.4rem); line-height: 1.05; letter-spacing: -.03em; max-width: 14ch; }
+    .story p { margin-top: 1rem; color: var(--muted); font-size: 1.1rem; max-width: 34rem; }
+    .demo { max-width: 34rem; background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 1.1rem 1.25rem 1.25rem; box-shadow: var(--shadow-lift); }
+    .demo .no { display: block; margin-bottom: .2rem; }
+    .demo strong { display: block; margin-bottom: .9rem; }
+    .panel { max-width: none; margin: 0; background: #fff; border-left: 1px solid var(--line); display: grid; align-content: center; padding: 2rem clamp(1.25rem, 5vw, 5rem); }
+    .panel h2 { font-size: 1.6rem; font-weight: 800; margin-bottom: 1.5rem; }
+    .panel form { display: grid; gap: 1.1rem; max-width: 26rem; }
+    .field { display: grid; gap: .35rem; }
+    .field input { width: 100%; }
+    .panel .btn { width: 100%; margin-top: .25rem; }
+    .panel .notice { margin: 0; }
+    .foot { margin-top: 1.25rem; color: var(--muted); font-size: .85rem; max-width: 26rem; }
+    @media (max-width: 56rem) {
+      .login { grid-template-columns: minmax(0, 1fr); }
+      .story { gap: 1.25rem; padding-bottom: 1rem; }
+      .demo { display: none; }
+      .panel { border-left: 0; }
+    }
+{% endblock %}
+{% block body %}
+<div class="login">
+  <section class="story" aria-label="Présentation">
+    <span class="brand"><svg width="30" height="30" viewBox="0 0 26 26" aria-hidden="true" focusable="false"><rect width="26" height="26" rx="8" fill="#3b5bdb"></rect><path d="M7 13.5l4 4 8-9" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"></path></svg>Agent SOC IA</span>
+    <div>
+      <h1>L'agent instruit, vous décidez.</h1>
+      <p>Chaque alerte Wazuh suit un parcours : l'agent enquête et propose une réponse. Aucune action ne part sans votre visa.</p>
+    </div>
+    <div class="demo" aria-hidden="true">
+      <span class="no">SOC-0001 · exemple</span>
+      <strong>Bloquer 172.30.0.66 pendant 5 minutes</strong>
+      {{ journey('2026-12-09T15:14:01+00:00', '2026-12-09T15:14:36+00:00', 'PENDING') }}
+    </div>
+  </section>
+  <main class="panel" id="contenu">
+    <h2>Connexion analyste</h2>
+    <form method="post" action="/login">
+      <input type="hidden" name="csrf_token" value="{{ login_csrf }}">
+      <input type="hidden" name="next" value="{{ next }}">
+      {% if error %}
+      <p class="notice error" role="alert">{{ error }}</p>
+      {% endif %}
+      <div class="field">
+        <label for="username">Identifiant</label>
+        <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
+      </div>
+      <div class="field">
+        <label for="password">Mot de passe</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+      </div>
+      <button type="submit" class="btn primary">Se connecter</button>
+    </form>
+    <p class="foot">Session de 8 heures. Cinq échecs en cinq minutes bloquent temporairement les tentatives.</p>
+  </main>
+</div>
+{% endblock %}

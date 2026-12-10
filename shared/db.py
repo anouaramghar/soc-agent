@@ -245,6 +245,7 @@ def _record_decision(
     decided_at: datetime,
     *,
     reason: str | None = None,
+    decided_by: str | None = None,
 ) -> Proposal | None:
     cursor = conn.execute(
         f"UPDATE proposals AS p SET status = ? WHERE p.id = ? AND {_REVIEWABLE}",
@@ -257,6 +258,8 @@ def _record_decision(
     details = {"proposal_id": proposal_id, "alert_id": proposal.alert_id}
     if reason is not None:
         details["reason"] = reason
+    if decided_by is not None:
+        details["by"] = decided_by  # the signed-in analyst (T36)
     conn.execute(
         "INSERT INTO audit (timestamp, actor, event, details) VALUES (?, ?, ?, ?)",
         (decided_at.isoformat(), "approver", f"proposal_{status.lower()}", json.dumps(details)),
@@ -279,6 +282,7 @@ def decide_proposal_group(
     proposal_id: int,
     status: ProposalStatus,
     shown_ids: Collection[int] | None = None,
+    decided_by: str | None = None,
 ) -> tuple[Proposal | None, datetime | None]:
     """Commit a card's decisions together, or return the active block's expiry."""
     if status not in (ProposalStatus.APPROVED, ProposalStatus.REJECTED):
@@ -294,7 +298,7 @@ def decide_proposal_group(
 
         now = datetime.now(UTC)
         if row["action"] == Action.NOTIFY:
-            return _record_decision(conn, proposal_id, status, now), None
+            return _record_decision(conn, proposal_id, status, now, decided_by=decided_by), None
 
         target_ip = row["target_ip"]
         group = list_reviewable_proposals_by_alert(conn, target_ip=target_ip)
@@ -312,10 +316,17 @@ def decide_proposal_group(
                 return None, None
             reason = f"superseded: same target approved in proposal #{proposal_id}"
 
-        decided = _record_decision(conn, proposal_id, status, now)
+        decided = _record_decision(conn, proposal_id, status, now, decided_by=decided_by)
         for proposal in group:
             if proposal.id != proposal_id:
-                _record_decision(conn, proposal.id, ProposalStatus.REJECTED, now, reason=reason)
+                _record_decision(
+                    conn,
+                    proposal.id,
+                    ProposalStatus.REJECTED,
+                    now,
+                    reason=reason,
+                    decided_by=decided_by,
+                )
         return decided, None
 
 

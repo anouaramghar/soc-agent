@@ -12,7 +12,7 @@ DOC_RANGES = [ip_network("198.51.100.0/24"), ip_network("203.0.113.0/24")]
 
 
 def load(name: str) -> dict:
-    return json.loads((DATA / name).read_text())
+    return json.loads((DATA / name).read_text(encoding="utf-8"))
 
 
 def test_mitre_subset_has_enough_complete_techniques():

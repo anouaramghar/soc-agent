@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "_macros.html" import when, case_no %}
+{% block title %}Historique{% endblock %}
+{% block style %}
+    .results table { min-width: 52rem; }
+    .auto { display: block; color: var(--muted); font-size: .85rem; }
+    .ev { display: inline-flex; align-items: center; gap: .5rem; font-weight: 600; }
+    .ev svg { flex: none; }
+    .ev.proposal_rejected, .ev.block_failed { color: var(--muted); }
+    .ev.block_failed { color: var(--amber); }
+{% endblock %}
+{% block main %}
+  <div class="page-head">
+    <h1>Historique</h1>
+    <p>Les 100 derniers visas et résultats d'exécution, du plus récent au plus ancien.</p>
+  </div>
+  {% if entries %}
+  <div class="card table-wrap results">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Date (UTC)</th>
+          <th scope="col">Événement</th>
+          <th scope="col">Par</th>
+          <th scope="col">Action</th>
+          <th scope="col">Cible</th>
+          <th scope="col">Dossier</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for e in entries %}
+        {% set done = e.event in ('proposal_approved', 'block_succeeded') %}
+        <tr>
+          <td class="when">{{ when(e.time) }}</td>
+          <td><span class="ev {{ e.event }}"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false">{% if done %}<circle cx="7" cy="7" r="6" fill="#3b5bdb"></circle>{% else %}<circle cx="7" cy="7" r="5.5" fill="#fff" stroke="currentColor" stroke-width="1.5"></circle><path d="M3 11L11 3" stroke="currentColor" stroke-width="1.5"></path>{% endif %}</svg>{{ e.label }}</span>{% if e.automatic %}<span class="auto">Automatique : {{ e.reason }}</span>{% endif %}</td>
+          <td>{{ e.by }}</td>
+          <td>{{ actions[e.action] if e.action else '—' }}</td>
+          <td class="ip">{{ e.target_ip or '—' }}</td>
+          <td>{% if e.alert_id %}<a class="mono" href="{{ url_for('alert_detail', alert_id=e.alert_id).path }}">{{ case_no(e.proposal_id) }}</a>{% else %}{{ e.proposal_id or '—' }}{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">Aucun visa ni blocage enregistré pour l'instant.</p>
+  {% endif %}
+{% endblock %}

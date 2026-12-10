@@ -1,4 +1,57 @@
 \chapter{Conclusion et perspectives}
 \label{chap:conclusion}
 
-% TODO (T29): bilan, pistes pour la production.
+\begingroup
+\setlength{\emergencystretch}{2em}
+
+\section{Bilan}
+
+Dans Docker, un essai de bout en bout a relié l'attaque, l'alerte Wazuh,
+le webhook, l'investigation et l'approbation humaine à l'ajout d'une règle
+\texttt{DROP} dans \texttt{iptables}, puis à sa levée automatique
+(chapitres~\ref{chap:lab} et~\ref{chap:executeur}). Des tests unitaires et
+d'intégration couvrent les composants. Le script \path{scripts/lab_health.py}
+vérifie l'état du laboratoire avant la soutenance.
+
+Sur 40 alertes, les configurations à base de modèle durci traitent
+correctement 5 à 7 alertes ambiguës sur 10 à chaque passage, contre 3 à 4
+pour les règles. Elles ne bloquent aucune des huit alertes bénignes.
+L'hybride avec Nemotron~3.5 Super offre le meilleur compromis observé.
+Il donne 32 actions justes sur 40, 6 à 7 alertes ambiguës justes sur 10 et
+aucun faux blocage. Il consomme en moyenne 8\,600 jetons par alerte, le minimum
+parmi les configurations à base de modèle, et manque en moyenne
+1,3 attaque injectée sur 10
+(tableaux~\ref{tab:eval-all}, \ref{tab:eval-groups}
+et~\ref{tab:rt-before-after}).
+
+Le prompt durci et la délimitation par nonce ramènent les injections
+réussies de 9 sur 60 à 3 sur 180. Super et Ultra en comptent chacun 0 sur 60
+pour les configurations agent et hybride réunies. L'épinglage dans la
+boucle, le serveur MCP et l'exécuteur garantit que tout blocage vise
+l'IP source enregistrée, quel que soit le comportement du modèle.
+La liste d'adresses protégées et l'approbation humaine conditionnent
+aussi l'exécution (chapitre~\ref{chap:redteam}).
+
+\section{Perspectives pour la production}
+
+\paragraph{Évaluation.} Pour répondre aux limites du
+chapitre~\ref{chap:limites}, constituer un jeu plus vaste sur plusieurs
+hôtes, avec un volume proche de celui d'un SOC et une alerte témoin sans
+injection pour chaque alerte injectée. Mesurer la latence et le coût sur
+des points d'accès dédiés payants ou auto-hébergés, par exemple avec
+vLLM, pour s'affranchir des contraintes de l'offre d'essai et tester
+l'effet du délai actuel de 30~s.
+
+\paragraph{Investigation et réponse.} Consulter les arbres de processus
+de l'EDR, les données DNS et l'inventaire des actifs. Pour les IP partagées
+derrière un NAT ou un proxy, prévoir la révocation ciblée d'une session ou
+des accès d'un compte. Persister l'état de la file et paralléliser les
+workers pour absorber les pointes et reprendre après redémarrage.
+
+\paragraph{Sécurité et travail des analystes.} Tester d'autres encodages
+et les injections réparties sur plusieurs alertes. Intégrer le contrôle
+d'accès par rôles (RBAC) et l'authentification unique (SSO) du SOC.
+Mesurer auprès d'analystes en exercice le temps de décision, le taux
+d'erreur et la fatigue liée aux demandes d'approbation.
+
+\endgroup

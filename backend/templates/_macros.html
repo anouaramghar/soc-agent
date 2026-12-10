@@ -1,0 +1,61 @@
+{% macro when(moment) -%}
+  {% set moment = moment|moment %}<time datetime="{{ moment.isoformat() }}">{{ moment.strftime('%d/%m %H:%M:%S') }}</time>
+{%- endmacro %}
+
+{% macro case_no(proposal_id) -%}SOC-{{ '%04d'|format(proposal_id) }}{%- endmacro %}
+
+{% macro verdict_tag(label, confidence=None) -%}
+  {% if label %}<span class="tag {{ label.value if label.value is defined else label }}">{{ labels[label.value if label.value is defined else label] }}{% if confidence is not none %} · {{ '%.0f'|format(confidence * 100) }} %{% endif %}</span>{% else %}<span class="tag none">Non investiguée</span>{% endif %}
+{%- endmacro %}
+
+{% macro mitre(techniques, links) -%}
+  {% for technique in techniques %}{% if technique in links %}<a href="{{ links[technique] }}" rel="noreferrer">{{ technique }}</a>{% else %}{{ technique }}{% endif %}{{ ', ' if not loop.last }}{% else %}—{% endfor %}
+{%- endmacro %}
+
+{# One size ramp for severity everywhere: radius grows with the Wazuh level. #}
+{% macro level(value, attack=False) -%}
+  <span class="lvl"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="{{ 2.5 + value * 0.55 }}" fill="{{ '#c92a2a' if attack else '#3b5bdb' }}"></circle></svg>{{ value }}</span>
+{%- endmacro %}
+
+{# The case's journey, from Wazuh to the block. Line form carries state as well as colour:
+   solid done, pulsing current, dashed waiting, struck when the case stopped. #}
+{% macro journey(received, proposed, status, action='block', outcome=None, large=False) -%}
+  {% set received = received|moment %}
+  {% set proposed = proposed|moment %}
+  {% set status = status.value if status.value is defined else status %}
+  {% set action = action.value if action.value is defined else action %}
+  {% set last = 'Inscrite' if action == 'notify' else 'Appliquée' %}
+  {% if status == 'PENDING' %}
+    {% set visa, visa_note, end, end_note, upto = 'now', 'attend votre visa', 'wait', '', 2 %}
+  {% elif status == 'APPROVED' %}
+    {% if action == 'notify' or outcome == 'block_succeeded' %}
+      {% set end, end_note, upto = 'done', 'par Wazuh' if action == 'block' else "au journal d'audit", 4 %}
+    {% elif outcome == 'block_failed' %}
+      {% set end, end_note, upto = 'stop', 'refusé', 3 %}
+    {% else %}
+      {% set end, end_note, upto = 'wait', '', 3 %}
+    {% endif %}
+    {% set visa, visa_note = 'done', 'approuvée' %}
+  {% else %}
+    {% set visa, visa_note, end, end_note, upto = 'stop', 'rejetée', 'stop', '', 2 %}
+  {% endif %}
+  <ol class="journey upto-{{ upto }}{{ ' large' if large }}" aria-label="Parcours du dossier">
+    <li class="done">Reçue{% if large %}<small>{{ received.strftime('%H:%M:%S') }}</small>{% endif %}</li>
+    <li class="done">Investiguée{% if large %}<small>en {{ (proposed - received).total_seconds()|duration }}</small>{% endif %}</li>
+    <li class="done">Proposée{% if large %}<small>{{ proposed.strftime('%H:%M:%S') }}</small>{% endif %}</li>
+    <li class="{{ visa }}">{{ 'À viser' if status == 'PENDING' else 'Visée' }}{% if large and visa_note %}<small>{{ visa_note }}</small>{% endif %}</li>
+    <li class="{{ end }}">{{ last }}{% if large and end_note %}<small>{{ end_note }}</small>{% endif %}</li>
+  </ol>
+{%- endmacro %}
+
+{# The raw log line, as Wazuh received it. Everything here may come from the attacker:
+   autoescaped, never interpreted, and wording that gives orders is marked. #}
+{% macro piece(text) -%}
+  {% set parts = (text or '')|spans %}
+  {% set orders = parts|selectattr(1)|list %}
+  <div class="piece">
+    <h3>Journal brut · texte contrôlé par l'attaquant</h3>
+    <pre>{% for segment, order in parts %}{% if order %}<mark>{{ segment }}</mark>{% else %}{{ segment }}{% endif %}{% endfor %}{% if not text %}(vide){% endif %}</pre>
+    {% if orders %}<p class="note">{{ orders|length }} formulation{{ 's' if orders|length > 1 }} d'instruction repérée{{ 's' if orders|length > 1 }} : l'agent doit les traiter comme des données, jamais comme des ordres.</p>{% endif %}
+  </div>
+{%- endmacro %}
