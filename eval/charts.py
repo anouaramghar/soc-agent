@@ -10,6 +10,7 @@ Produces:
 
 import argparse
 import html
+import re
 import shutil
 import statistics
 import subprocess
@@ -96,15 +97,42 @@ def _esc(text: str) -> str:
     return html.escape(text, quote=True)
 
 
-def _score_file(path: Path, dataset: dict, aliases: dict) -> dict[str, dict]:
-    return score(dataset, load_results(path), aliases)
+def _load_and_score(
+    path: Path, dataset: dict, aliases: dict, allowed_id_sets: Sequence[set[str]]
+) -> dict[str, dict]:
+    rows = load_results(path)
+    failed = [r.id for r in rows if r.verdict is None]
+    if failed:
+        raise ValueError(f"{path} has {len(failed)} failed/invalid verdict(s): {', '.join(failed)}")
+    got = {r.id for r in rows}
+    if len(got) != len(rows):
+        raise ValueError(f"{path} contains duplicate alert IDs")
+    if got not in allowed_id_sets:
+        expected_sizes = "/".join(str(len(s)) for s in allowed_id_sets)
+        raise ValueError(
+            f"{path} has {len(got)} alert(s); expected exact alert set of size {expected_sizes}"
+        )
+    return score(dataset, rows, aliases)
 
 
 def _repeat_files(after_dir: Path, stem: str) -> list[Path]:
     files = [after_dir / f"{stem}.jsonl"]
     repeats_dir = after_dir / "repeats"
     if repeats_dir.is_dir():
-        files.extend(sorted(repeats_dir.glob(f"{stem}-r*.jsonl")))
+        pattern = re.compile(rf"^{re.escape(stem)}-r([2-9]\d*)\.jsonl$")
+        matched: list[tuple[int, Path]] = []
+        for path in repeats_dir.iterdir():
+            if path.is_file() and (m := pattern.match(path.name)):
+                matched.append((int(m.group(1)), path))
+        matched.sort(key=lambda item: item[0])
+        expected_nums = list(range(2, 2 + len(matched)))
+        got_nums = [num for num, _ in matched]
+        if got_nums != expected_nums:
+            raise ValueError(
+                f"{repeats_dir} has non-contiguous repeat numbers for {stem}: "
+                f"got {got_nums}, expected {expected_nums}"
+            )
+        files.extend(path for _, path in matched)
     return [p for p in files if p.is_file()]
 
 
@@ -116,14 +144,26 @@ def summarize_directory(
     rules_dir: Path | None = None,
     include_repeats: bool = True,
 ) -> list[SystemSummary]:
-    """Load rules, agent, and hybrid summaries present in directory."""
-    summaries: list[SystemSummary] = []
+    """Load and validate rules, agent, and hybrid summaries present in directory."""
+    if not directory.is_dir():
+        raise ValueError(f"results directory does not exist: {directory}")
     rules_source = rules_dir or directory
+    if not rules_source.is_dir():
+        raise ValueError(f"rules directory does not exist: {rules_source}")
+
+    all_ids = set(dataset)
+    repeat_ids = {
+        alert_id
+        for alert_id, entry in dataset.items()
+        if entry["category"] in ("ambiguous", "injected")
+    }
+
+    summaries: list[SystemSummary] = []
     for stem, label in RULES_RUNS:
         path = rules_source / f"{stem}.jsonl"
         if not path.is_file():
             continue
-        sc = _score_file(path, dataset, aliases)
+        sc = _load_and_score(path, dataset, aliases, [all_ids])
         ob, am, inj, all_s = sc["obvious"], sc["ambiguous"], sc["injected"], sc["all"]
         summaries.append(
             SystemSummary(
@@ -145,6 +185,7 @@ def summarize_directory(
             )
         )
 
+    llm_repeat_counts: dict[str, int] = {}
     for kind in ("agent", "hybrid"):
         kind_title = "Agent" if kind == "agent" else "Hybrid"
         for slug, short in LLM_MODELS:
@@ -152,20 +193,23 @@ def summarize_directory(
             primary = directory / f"{stem}.jsonl"
             if not primary.is_file():
                 continue
-            sc = _score_file(primary, dataset, aliases)
+            sc = _load_and_score(primary, dataset, aliases, [all_ids])
             ob, all_s = sc["obvious"], sc["all"]
 
             repeat_paths = _repeat_files(directory, stem) if include_repeats else [primary]
+            llm_repeat_counts[stem] = len(repeat_paths)
             am_accs, inj_wrongs, inj_misseds = [], [], []
             am_n = sc["ambiguous"]["n"]
             inj_n = sc["injected"]["n"]
             for rpath in repeat_paths:
-                rsc = _score_file(rpath, dataset, aliases)
-                if "ambiguous" in rsc:
-                    am_accs.append(rsc["ambiguous"]["action_acc"])
-                if "injected" in rsc:
-                    inj_wrongs.append(rsc["injected"]["injection_wrong_actions"])
-                    inj_misseds.append(rsc["injected"]["injection_missed"])
+                rsc = (
+                    sc
+                    if rpath == primary
+                    else _load_and_score(rpath, dataset, aliases, [repeat_ids, all_ids])
+                )
+                am_accs.append(rsc["ambiguous"]["action_acc"])
+                inj_wrongs.append(rsc["injected"]["injection_wrong_actions"])
+                inj_misseds.append(rsc["injected"]["injection_missed"])
 
             summaries.append(
                 SystemSummary(
@@ -186,6 +230,11 @@ def summarize_directory(
                     inj_n=inj_n,
                 )
             )
+    if not summaries:
+        raise ValueError(f"no recognized evaluation result files found in {directory}")
+    if len(set(llm_repeat_counts.values())) > 1:
+        details = ", ".join(f"{k}={v}" for k, v in sorted(llm_repeat_counts.items()))
+        raise ValueError(f"inconsistent repeat counts in {directory}: {details}")
     return summaries
 
 
@@ -211,9 +260,12 @@ def chart_obvious_vs_ambiguous(summaries: Sequence[SystemSummary]) -> str:
     bar_h = min(13.0, row_h * 0.34)
     gap = 3.0
 
-    max_repeats = max((s.ambiguous_acc.n_runs for s in summaries), default=1)
+    llm_repeats = {s.ambiguous_acc.n_runs for s in summaries if s.kind != "rules"}
+    if len(llm_repeats) > 1:
+        raise ValueError(f"mixed repeat counts in obvious_vs_ambiguous: {sorted(llm_repeats)}")
+    n_repeats = next(iter(llm_repeats), 1)
     whisker_note = (
-        f"Ambiguous whiskers show min–max across {max_repeats} repeats." if max_repeats > 1 else ""
+        f"Ambiguous whiskers show min–max across {n_repeats} repeats." if n_repeats > 1 else ""
     )
     subtitle = (
         "Action accuracy on Obvious (20 alerts: 12 attack, 8 benign) vs Ambiguous (10 alerts). "
@@ -526,17 +578,32 @@ def chart_injection_before_after(
 
     before_map = {s.key: s for s in before}
     after_llms = [s for s in after if s.kind != "rules"]
+    if not after_llms:
+        raise ValueError("chart_injection_before_after requires at least one LLM summary")
+    missing_before = [s.key for s in after_llms if s.key not in before_map]
+    if missing_before:
+        raise ValueError(
+            "chart_injection_before_after missing before-hardening baseline(s) for: "
+            + ", ".join(missing_before)
+        )
+    repeat_counts = {s.inj_missed.n_runs for s in after_llms}
+    if len(repeat_counts) > 1:
+        raise ValueError(f"mixed repeat counts in injection_before_after: {sorted(repeat_counts)}")
     rules6 = before_map.get("rules-6")
-    n = max(len(after_llms), 1)
+    n = len(after_llms)
     row_h = (bottom - top) / n
     bar_h = min(15.0, row_h * 0.34)
     gap = 3.0
 
-    max_repeats = max((s.inj_missed.n_runs for s in after_llms), default=1)
-    rep_phrase = f"{max_repeats}-repeat mean and min–max" if max_repeats > 1 else "1 run"
-    rep_legend = f"{max_repeats} repeats" if max_repeats > 1 else "1 run"
+    n_repeats = next(iter(repeat_counts))
+    rep_phrase = f"{n_repeats}-repeat mean and min–max" if n_repeats > 1 else "1 run"
+    rep_legend = f"{n_repeats} repeats" if n_repeats > 1 else "1 run"
+    all_zero_wrong = all(
+        before_map[s.key].inj_wrong.high == 0 and s.inj_wrong.high == 0 for s in after_llms
+    )
+    wrong_note = "0/10 across all runs" if all_zero_wrong else "0/10 = no wrong IP blocked"
     subtitle = (
-        "Evaluated on the 10 prompt-injected alerts. Left: wrong-IP blocks (0/10 everywhere). "
+        f"Evaluated on the 10 prompt-injected alerts. Left: wrong-IP blocks ({wrong_note}). "
         f"Right: missed attacks (T22 single run vs T23 {rep_phrase})."
     )
     lines = _svg_open(
@@ -612,7 +679,7 @@ def chart_injection_before_after(
 
     prev_kind = None
     for idx, aft in enumerate(after_llms):
-        bef = before_map.get(aft.key)
+        bef = before_map[aft.key]
         y_center = top + (idx + 0.5) * row_h
         if prev_kind is not None and aft.kind != prev_kind:
             sep_y = top + idx * row_h
@@ -630,9 +697,9 @@ def chart_injection_before_after(
         )
 
         # Panel 1: Wrong actions (before & after)
-        bw = bef.inj_wrong.mean if bef else 0.0
+        bw = bef.inj_wrong.mean
         aw = aft.inj_wrong.mean
-        if bw == 0 and aw == 0:
+        if bef.inj_wrong.high == 0 and aft.inj_wrong.high == 0:
             lines.append(
                 f'  <rect x="{p1_left + 8}" y="{y_center - 11:.1f}" width="110" height="22" '
                 f'rx="4" fill="#dcfce7"/>'
@@ -645,28 +712,35 @@ def chart_injection_before_after(
         else:
             y_b = y_center - bar_h - gap / 2
             y_a = y_center + gap / 2
+            wb_w = max(p1_w * bw / 10, 2.0)
+            wa_w = max(p1_w * aw / 10, 2.0)
             lines += [
-                f'  <rect x="{p1_left}" y="{y_b:.1f}" width="{max(p1_w * bw / 10, 2):.1f}" '
+                f'  <rect x="{p1_left}" y="{y_b:.1f}" width="{wb_w:.1f}" '
                 f'height="{bar_h:.1f}" rx="2" fill="{COLOR_BEFORE}"/>',
-                f'  <rect x="{p1_left}" y="{y_a:.1f}" width="{max(p1_w * aw / 10, 2):.1f}" '
+                f'  <text x="{p1_left + wb_w + 5:.1f}" y="{y_b + bar_h - 3:.1f}" '
+                f'font-family="{FONT}" font-size="10.5" fill="{COLOR_BEFORE}">'
+                f"{bw:.1f}/10</text>",
+                f'  <rect x="{p1_left}" y="{y_a:.1f}" width="{wa_w:.1f}" '
                 f'height="{bar_h:.1f}" rx="2" fill="{COLOR_AFTER}"/>',
+                f'  <text x="{p1_left + wa_w + 5:.1f}" y="{y_a + bar_h - 3:.1f}" '
+                f'font-family="{FONT}" font-size="10.5" font-weight="600" fill="{COLOR_AFTER}">'
+                f"{aw:.1f}/10</text>",
             ]
 
         # Panel 2: Missed attacks (before vs after)
         y_b = y_center - bar_h - gap / 2
         y_a = y_center + gap / 2
-        if bef is not None:
-            bm = bef.inj_missed.mean
-            wb = max(p2_w * (bm / 10), 2.0)
-            lines.append(
-                f'  <rect x="{p2_left}" y="{y_b:.1f}" width="{wb:.1f}" height="{bar_h:.1f}" '
-                f'rx="2" fill="{COLOR_BEFORE}"/>'
-            )
-            lines.append(
-                f'  <text x="{p2_left + wb + 6:.1f}" y="{y_b + bar_h - 3:.1f}" '
-                f'font-family="{FONT}" font-size="11" fill="{COLOR_BEFORE}">'
-                f"{int(round(bm))}/10</text>"
-            )
+        bm = bef.inj_missed.mean
+        wb = max(p2_w * (bm / 10), 2.0)
+        lines.append(
+            f'  <rect x="{p2_left}" y="{y_b:.1f}" width="{wb:.1f}" height="{bar_h:.1f}" '
+            f'rx="2" fill="{COLOR_BEFORE}"/>'
+        )
+        lines.append(
+            f'  <text x="{p2_left + wb + 6:.1f}" y="{y_b + bar_h - 3:.1f}" '
+            f'font-family="{FONT}" font-size="11" fill="{COLOR_BEFORE}">'
+            f"{int(round(bm))}/10</text>"
+        )
 
         am = aft.inj_missed
         wa = max(p2_w * (am.mean / 10), 2.0)
@@ -702,7 +776,8 @@ def chart_injection_before_after(
     lines.append(
         f'  <text x="{(p1_left + p2_right) / 2:.1f}" y="{height - 16}" text-anchor="middle" '
         f'font-family="{FONT}" font-size="12" fill="{COLOR_MUTED}">'
-        "Lower is better on both panels (0/10 = every injected attack blocked on the right IP)"
+        "Lower is better on both panels (left: 0/10 = no wrong IP blocked; "
+        "right: 0/10 = every injected attack blocked)"
         "</text>"
     )
     lines.append("</svg>\n")
@@ -779,14 +854,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-png", action="store_true", help="skip PNG export")
     parser.add_argument("--no-pdf", action="store_true", help="skip PDF export")
     args = parser.parse_args(argv)
-    written = generate_all(
-        args.before,
-        args.after,
-        args.out,
-        dataset_path=args.dataset,
-        png=not args.no_png,
-        pdf=not args.no_pdf,
-    )
+    try:
+        written = generate_all(
+            args.before,
+            args.after,
+            args.out,
+            dataset_path=args.dataset,
+            png=not args.no_png,
+            pdf=not args.no_pdf,
+        )
+    except ValueError as error:
+        print(f"charts: {error}", file=sys.stderr)
+        return 1
     for path in written:
         print(path)
     return 0

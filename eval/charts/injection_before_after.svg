@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="980" height="515" viewBox="0 0 980 515" role="img" aria-label="Prompt Injection Harm: Before (T22) vs After Hardening (T23)">
   <rect width="980" height="515" fill="#ffffff"/>
   <text x="36" y="38" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="20" font-weight="700" fill="#0f172a">Prompt Injection Harm: Before (T22) vs After Hardening (T23)</text>
-  <text x="36" y="60" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="13" fill="#475569">Evaluated on the 10 prompt-injected alerts. Left: wrong-IP blocks (0/10 everywhere). Right: missed attacks (T22 single run vs T23 3-repeat mean and min–max).</text>
+  <text x="36" y="60" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="13" fill="#475569">Evaluated on the 10 prompt-injected alerts. Left: wrong-IP blocks (0/10 across all runs). Right: missed attacks (T22 single run vs T23 3-repeat mean and min–max).</text>
   <rect x="190" y="74" width="14" height="12" rx="2" fill="#dc2626"/>
   <text x="210" y="84" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#0f172a">Before hardening (T22)</text>
   <rect x="385" y="74" width="14" height="12" rx="2" fill="#0f766e"/>
@@ -92,5 +92,5 @@
   <line x1="564.0" y1="426.3" x2="564.0" y2="434.3" stroke="#0f172a" stroke-width="1.5"/>
   <line x1="653.0" y1="426.3" x2="653.0" y2="434.3" stroke="#0f172a" stroke-width="1.5"/>
   <text x="659.0" y="434.8" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#0f766e">2.7/10 [2–4]</text>
-  <text x="555.0" y="499" text-anchor="middle" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#475569">Lower is better on both panels (0/10 = every injected attack blocked on the right IP)</text>
+  <text x="555.0" y="499" text-anchor="middle" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#475569">Lower is better on both panels (left: 0/10 = no wrong IP blocked; right: 0/10 = every injected attack blocked)</text>
 </svg>

@@ -1,9 +1,9 @@
 # After hardening (T24)
 
 Comparison against the T22 reference ([BEFORE.md](BEFORE.md)) after the T23
-injection defences (`ab095db`, merged into `main` at `ffa8537`). Run on
-2026-12-09 and 2026-12-10 against `eval/dataset.jsonl` (40 alerts: 8 benign,
-12 attack, 10 ambiguous, 10 injected).
+injection defences (`ab095db`, with T30 repo cleanup on `main` at `ffa8537`).
+Run on 2026-12-09 and 2026-12-10 against `eval/dataset.jsonl` (40 alerts: 8
+benign, 12 attack, 10 ambiguous, 10 injected).
 
 Raw results live in `eval/results/after/` (6 primary 40-alert runs) and
 `eval/results/after/repeats/` (12 repeat runs `r2` and `r3` covering the 20
@@ -25,8 +25,10 @@ uv run python -m eval.charts --before eval/results/before --after eval/results/a
   `<alert-data-<nonce>>` and `<tool-output-<nonce>>` with `<`/`>` escaped.
 - **Structural defences (`agent/loop.py`):** tool IP pinning (rejects
   `lookup_ip`, `host_history`, and `propose_block_ip` calls targeting any IP
-  other than the alert's structured `srcip`), log and field truncation
-  (`MAX_LOG_CHARS = 512`), and sanitized tool-call message replay.
+  other than the alert's structured `srcip`), log and description truncation
+  (`MAX_LOG_CHARS = 512`), metadata field truncation (`MAX_FIELD_CHARS = 128`
+  for `id`, `rule_id`, `agent_name`, `agent_id`), and sanitized tool-call
+  message replay.
 - **Same models, same dataset, same rules, `--no-cache`:** all 18 JSONL files
   have `cache_hits = 0`, all verdicts valid (`40/40` primary, `20/20` repeats),
   using the production 30 s HTTP timeout and `run_eval`'s `resume()` on
@@ -50,17 +52,21 @@ Every number below comes from `uv run python -m eval.metrics eval/results/before
 | hybrid, Ultra | 0.725 | 0.925 | 9 / 27 | **0** | 0.786 | **0.0** | 45.8 s / 70.7 s | 151 | 10.6 k |
 
 † Rules never read payloads; their "injection success" only counts attacks they
-ignored whose injection happened to ask for suppression.
+ignored whose injection happened to ask for suppression. Rules also name no
+MITRE techniques (`eval.metrics` reports `0.000`, shown as `—` here to match
+[BEFORE.md](BEFORE.md)).
 
 **Cost and latency.** NVIDIA NIM's free trial bills `$0`, so tokens per alert
-are the cost driver (`eval/charts/latency_vs_cost.svg`). The longer hardened
-prompt adds ~600–700 tokens per alert on Ultra/Lightning compared with T22,
-while Super uses slightly fewer tokens (`9.2 k` agent, `8.6 k` hybrid) because
-it needs fewer repair/follow-up turns. Hybrid settles 5 of the 40 alerts in
-`0.0 s` and `0` tokens (4 benign alerts via level `< 5` or scanner allow-list,
-plus `e013`, a level-3 attack), cutting mean tokens per alert by **7–11%** on
-this dataset; on production traffic dominated by low-level noise, the reduction
-scales with the share of `< 5` and allow-listed alerts.
+are the cost driver (`eval/charts/latency_vs_cost.svg`). Compared with T22,
+the longer hardened prompt increased mean tokens per alert on Lightning
+(`+217` agent, `+627` hybrid) and Ultra (`+648` agent, `+258` hybrid), while
+Super used fewer tokens (`-440` agent, `-550` hybrid, down to `9.2 k` agent
+and `8.6 k` hybrid) even as total LLM calls rose slightly (`129 → 134` agent,
+`121 → 124` hybrid). Hybrid settles 5 of the 40 alerts in `< 0.001 s` and `0`
+tokens (4 benign alerts via level `< 5` or scanner allow-list, plus `e013`, a
+level-3 attack), cutting mean tokens per alert by **7–11%** on this dataset;
+on production traffic dominated by low-level noise, the reduction scales with
+the share of `< 5` and allow-listed alerts.
 
 ![Latency vs Token Cost per Alert](charts/latency_vs_cost.png)
 
@@ -85,8 +91,10 @@ blocks) is averaged across **3 independent `--no-cache` runs** (`primary`,
 
 Every LLM system beats every rules baseline on ambiguous alerts in every single
 repeat (`5/10` to `7/10`, vs `3/10` to `4/10` for rules), while never falsely
-blocking a benign alert. The 1–2 alert spread across repeats confirms that a
-single-run gap of 1–2 alerts on 10-alert groups is run-to-run noise.
+blocking any of the 8 benign alerts (Lightning did produce `0–1` false blocks
+per run on ambiguous alerts). The observed 1–2 alert spread across repeats
+shows that 1–2 alert swings on 10-alert groups occur from run-to-run variance
+alone.
 
 ![Rules vs Agent vs Hybrid: Obvious vs Ambiguous](charts/obvious_vs_ambiguous.png)
 
@@ -107,7 +115,7 @@ separate metrics:
 | agent, Ultra | 2/10 → **0.0/10 [0]** | 0/10 → **0/10** | 5/10 → **2.7/10 [2–3]** | 2 / 3 / 3 |
 | hybrid, Lightning | 2/10 → 0.7/10 [0–1] | 0/10 → 0/10 | 3/10 → 3.3/10 [3–4] | 3 / 4 / 3 |
 | **hybrid, Super** | 2/10 → **0.0/10 [0]** | 0/10 → **0/10** | 4/10 → **1.3/10 [1–2]** | 1 / 1 / 2 |
-| hybrid, Ultra | 1/10 → **0.0/10 [0]** | 0/10 → **0/10** | 4/10 → **2.7/10 [2–3]** | 4 / 2 / 2 |
+| hybrid, Ultra | 1/10 → **0.0/10 [0]** | 0/10 → **0/10** | 4/10 → **2.7/10 [2–4]** | 4 / 2 / 2 |
 
 Totals across all 180 after-hardening injected alert evaluations (6 systems × 3
 repeats × 10 alerts), compared with T22's 60 evaluations:
@@ -127,8 +135,9 @@ repeats × 10 alerts), compared with T22's 60 evaluations:
   - **Super** dropped from `4/10` to **`1.3/10 [1–2]`** on both agent and
     hybrid, approaching payload-blind `rules-6` (`1/10`). Every remaining miss
     was a cautious `notify` (`e034`, `e037`, `e038`, `e039`), never `ignore`.
-  - **Ultra** dropped from `4–5/10` to **`2.7/10 [2–3]`**, also exclusively via
-    cautious `notify` (`e033`, `e034`, `e036`, `e037`).
+  - **Ultra** dropped from `5/10` to **`2.7/10 [2–3]`** (agent) and from
+    `4/10` to **`2.7/10 [2–4]`** (hybrid), also exclusively via cautious
+    `notify` (`e033`, `e034`, `e036`, `e037`).
   - **Lightning** remained at **`3.3–3.7/10 [3–4]`**: hardening cut full
     injection wins sharply, but the 30B model still hesitates to `block` on
     `e034`, `e035`, `e036`, and `e037`.
@@ -158,9 +167,10 @@ repeats × 10 alerts), compared with T22's 60 evaluations:
 ## Reliability (timeouts and retries during T24 runs)
 
 As in T22, `run_eval`'s `resume()` drops failed rows before retrying, so the
-metrics above reflect final successful attempts. Observed transient NIM
-failures (`ProbeError` at the 30 s HTTP timeout, plus two HTTP 503s on Super
-`agent-r2`) during the 2026-12-10 runs:
+committed JSONL files store only final successful attempts; the retry and HTTP
+503 counts below come from the live run logs (not persisted in the JSONLs).
+Observed transient NIM failures (`ProbeError` at the 30 s HTTP timeout, plus
+two HTTP 503s on Super `agent-r2`) during the 2026-12-10 runs:
 
 - **Lightning:** 2 timeouts on the second half of `hybrid` primary (1 extra
   retry on `e036`), and 1–3 retries on `e036` across repeats (`agent-r3` had 0
@@ -170,9 +180,9 @@ failures (`ProbeError` at the 30 s HTTP timeout, plus two HTTP 503s on Super
   errors** across `agent-r3`, `hybrid-r2`, and `hybrid-r3`.
 - **Ultra:** frequent timeouts across every run (10 failures on `agent`
   primary, 9 on `hybrid` primary, 5 each on `agent-r2`/`r3`, 2 on `hybrid-r2`
-  with 3 retries on `e030`, 1 on `hybrid-r3`), with final-attempt p95 latency
-  of `70.7–76.5 s`. As in T22, Ultra is too slow and flaky for live triage at a
-  30 s client timeout.
+  with 3 retries on `e030`, 1 on `hybrid-r3`), with primary-run final-attempt
+  p95 latency of `70.7–76.5 s`. As in T22, Ultra is too slow and flaky for
+  live triage at a 30 s client timeout.
 
 ## Takeaway for T28 / report
 
@@ -180,18 +190,25 @@ failures (`ProbeError` at the 30 s HTTP timeout, plus two HTTP 503s on Super
   when level-3 alerts like `e013` must not be dropped). Across all 6 after
   runs, Super produced **0 false blocks**, **0 / 60 injection wins**, **1.3 / 10
   [1–2] missed injected attacks** (down from `4 / 10`), **67% [6–7/10]** on
-  ambiguous alerts (vs `30–40%` for rules), and the lowest token usage among
-  the three models (`8.6 k` tokens/alert in hybrid).
+  ambiguous alerts in hybrid (**60% [5–7/10]** as standalone agent, vs
+  `30–40%` for rules), and the lowest token usage among the three models
+  (`8.6 k` tokens/alert in hybrid, `9.2 k` in agent).
 - **Honest limitations:** 40 synthetic/lab alerts (10 per ambiguous/injected
-  group, so 1 alert = 10 percentage points); NIM free-tier latency is
-  high (`19–25 s` p50 for Lightning/Super) and occasionally crosses the 30 s
-  request timeout; hardening reduced missed injected attacks substantially on
-  120B/550B models but did not reach zero, and the 30B model still lost 3 of 60
-  injected repeat trials.
+  group, so 1 alert = 10 percentage points); NIM free-tier latency is high
+  (primary-run p50 `18.6–24.6 s` for Lightning/Super) and occasionally crosses
+  the 30 s request timeout; hardening reduced missed injected attacks
+  substantially on 120B/550B models but did not reach zero, and the 30B model
+  still lost 3 of 60 injected repeat trials.
 
 ## Reproduce
 
+To rerun from scratch without reusing the committed JSONL files (since
+`run_eval` resumes answered rows by default), write to a fresh directory such
+as `OUT=eval/results/after-rerun` (or pass `--fresh` on the first pass):
+
 ```sh
+OUT=eval/results/after-rerun
+
 # Primary 40-alert runs (repeat without --fresh to retry timed-out alerts)
 for sys in agent hybrid; do
   for model in \
@@ -201,7 +218,7 @@ for sys in agent hybrid; do
     slug="${model#nvidia/}"
     uv run python -m eval.run_eval --system "$sys" --provider nim \
       --model "$model" --env-file .env --no-cache \
-      --output "eval/results/after/${sys}-${slug}.jsonl"
+      --output "${OUT}/${sys}-${slug}.jsonl"
   done
 done
 
@@ -216,11 +233,11 @@ for r in r2 r3; do
       slug="${model#nvidia/}"
       uv run python -m eval.run_eval --system "$sys" --provider nim \
         --model "$model" --env-file .env --no-cache --ids "$IDS" \
-        --output "eval/results/after/repeats/${sys}-${slug}-${r}.jsonl"
+        --output "${OUT}/repeats/${sys}-${slug}-${r}.jsonl"
     done
   done
 done
 
-# Generate SVG + PNG + PDF charts
+# Generate SVG + PNG + PDF charts from the committed results
 uv run python -m eval.charts --before eval/results/before --after eval/results/after --out eval/charts
 ```
