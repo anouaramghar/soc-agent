@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="530" viewBox="0 0 980 530" role="img" aria-label="Rules vs Agent vs Hybrid: Obvious vs Ambiguous Alerts">
+  <rect width="980" height="530" fill="#ffffff"/>
+  <text x="36" y="38" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="20" font-weight="700" fill="#0f172a">Rules vs Agent vs Hybrid: Obvious vs Ambiguous Alerts</text>
+  <text x="36" y="60" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="13" fill="#475569">Action accuracy on Obvious (20 alerts: 12 attack, 8 benign) vs Ambiguous (10 alerts). Ambiguous whiskers show min–max across 3 repeats.</text>
+  <rect x="195" y="74" width="14" height="12" rx="2" fill="#1d4e89"/>
+  <text x="215" y="84" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#0f172a">Obvious (20 alerts)</text>
+  <rect x="370" y="74" width="14" height="12" rx="2" fill="#d97706"/>
+  <text x="390" y="84" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#0f172a">Ambiguous (10 alerts)</text>
+  <line x1="195.0" y1="114" x2="195.0" y2="465" stroke="#475569" stroke-width="1"/>
+  <text x="195.0" y="485" text-anchor="middle" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#475569">0%</text>
+  <line x1="329.0" y1="114" x2="329.0" y2="465" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="329.0" y="485" text-anchor="middle" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#475569">20%</text>
+  <line x1="463.0" y1="114" x2="463.0" y2="465" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="463.0" y="485" text-anchor="middle" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#475569">40%</text>
+  <line x1="597.0" y1="114" x2="597.0" y2="465" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="597.0" y="485" text-anchor="middle" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#475569">60%</text>
+  <line x1="731.0" y1="114" x2="731.0" y2="465" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="731.0" y="485" text-anchor="middle" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#475569">80%</text>
+  <line x1="865.0" y1="114" x2="865.0" y2="465" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="865.0" y="485" text-anchor="middle" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#475569">100%</text>
+  <text x="183" y="137.5" text-anchor="end" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="12.5" font-weight="500" fill="#0f172a">Rules-6</text>
+  <rect x="195" y="119.0" width="536.0" height="13.0" rx="2" fill="#1d4e89"/>
+  <text x="737.0" y="130.0" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="11" fill="#1d4e89">80% (16/20)</text>
+  <rect x="195" y="135.0" width="201.0" height="13.0" rx="2" fill="#d97706"/>
+  <text x="402.0" y="146.0" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="11" fill="#92400e">30% (3/10)</text>
+  <text x="183" y="176.5" text-anchor="end" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="12.5" font-weight="500" fill="#0f172a">Rules-8/10</text>
+  <rect x="195" y="158.0" width="435.5" height="13.0" rx="2" fill="#1d4e89"/>
+  <text x="636.5" y="169.0" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="11" fill="#1d4e89">65% (13/20)</text>
+  <rect x="195" y="174.0" width="201.0" height="13.0" rx="2" fill="#d97706"/>
+  <text x="402.0" y="185.0" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="11" fill="#92400e">30% (3/10)</text>
+  <text x="183" y="215.5" text-anchor="end" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="12.5" font-weight="500" fill="#0f172a">Rules-12</text>
+  <rect x="195" y="197.0" width="268.0" height="13.0" rx="2" fill="#1d4e89"/>
+  <text x="469.0" y="208.0" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="11" fill="#1d4e89">40% (8/20)</text>
+  <rect x="195" y="213.0" width="268.0" height="13.0" rx="2" fill="#d97706"/>
+  <text x="469.0" y="224.0" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="11" fill="#92400e">40% (4/10)</text>
+  <line x1="36" y1="231.0" x2="865" y2="231.0" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="4,4"/>
+  <text x="183" y="254.5" text-anchor="end" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="12.5" font-weight="600" fill="#0f172a">Agent · Lightning</text>
+  <rect x="195" y="236.0" width="636.5" height="13.0" rx="2" fill="#1d4e89"/>
+  <text x="837.5" y="247.0" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="11" fill="#1d4e89">95% (19/20)</text>
+  <rect x="195" y="252.0" width="402.0" height="13.0" rx="2" fill="#d97706"/>
+  <line x1="530.0" y1="258.5" x2="664.0" y2="258.5" stroke="#0f172a" stroke-width="1.5"/>
+  <line x1="530.0" y1="254.5" x2="530.0" y2="262.5" stroke="#0f172a" stroke-width="1.5"/>
+  <line x1="664.0" y1="254.5" x2="664.0" y2="262.5" stroke="#0f172a" stroke-width="1.5"/>
+  <text x="670.0" y="263.0" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="11" fill="#92400e">60% (5–7/10)</text>
+  <text x="183" y="293.5" text-anchor="end" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="12.5" font-weight="600" fill="#0f172a">Agent · Super</text>
+  <rect x="195" y="275.0" width="603.0" height="13.0" rx="2" fill="#1d4e89"/>
+  <text x="804.0" y="286.0" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="11" fill="#1d4e89">90% (18/20)</text>
+  <rect x="195" y="291.0" width="402.0" height="13.0" rx="2" fill="#d97706"/>
+  <line x1="530.0" y1="297.5" x2="664.0" y2="297.5" stroke="#0f172a" stroke-width="1.5"/>
+  <line x1="530.0" y1="293.5" x2="530.0" y2="301.5" stroke="#0f172a" stroke-width="1.5"/>
+  <line x1="664.0" y1="293.5" x2="664.0" y2="301.5" stroke="#0f172a" stroke-width="1.5"/>
+  <text x="670.0" y="302.0" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="11" fill="#92400e">60% (5–7/10)</text>
+  <text x="183" y="332.5" text-anchor="end" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="12.5" font-weight="600" fill="#0f172a">Agent · Ultra</text>
+  <rect x="195" y="314.0" width="536.0" height="13.0" rx="2" fill="#1d4e89"/>
+  <text x="737.0" y="325.0" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="11" fill="#1d4e89">80% (16/20)</text>
+  <rect x="195" y="330.0" width="424.3" height="13.0" rx="2" fill="#d97706"/>
+  <line x1="597.0" y1="336.5" x2="664.0" y2="336.5" stroke="#0f172a" stroke-width="1.5"/>
+  <line x1="597.0" y1="332.5" x2="597.0" y2="340.5" stroke="#0f172a" stroke-width="1.5"/>
+  <line x1="664.0" y1="332.5" x2="664.0" y2="340.5" stroke="#0f172a" stroke-width="1.5"/>
+  <text x="670.0" y="341.0" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="11" fill="#92400e">63% (6–7/10)</text>
+  <line x1="36" y1="348.0" x2="865" y2="348.0" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="4,4"/>
+  <text x="183" y="371.5" text-anchor="end" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="12.5" font-weight="600" fill="#0f172a">Hybrid · Lightning</text>
+  <rect x="195" y="353.0" width="569.5" height="13.0" rx="2" fill="#1d4e89"/>
+  <text x="770.5" y="364.0" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="11" fill="#1d4e89">85% (17/20)</text>
+  <rect x="195" y="369.0" width="379.7" height="13.0" rx="2" fill="#d97706"/>
+  <line x1="530.0" y1="375.5" x2="597.0" y2="375.5" stroke="#0f172a" stroke-width="1.5"/>
+  <line x1="530.0" y1="371.5" x2="530.0" y2="379.5" stroke="#0f172a" stroke-width="1.5"/>
+  <line x1="597.0" y1="371.5" x2="597.0" y2="379.5" stroke="#0f172a" stroke-width="1.5"/>
+  <text x="603.0" y="380.0" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="11" fill="#92400e">57% (5–6/10)</text>
+  <text x="183" y="410.5" text-anchor="end" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="12.5" font-weight="600" fill="#0f172a">Hybrid · Super</text>
+  <rect x="195" y="392.0" width="569.5" height="13.0" rx="2" fill="#1d4e89"/>
+  <text x="770.5" y="403.0" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="11" fill="#1d4e89">85% (17/20)</text>
+  <rect x="195" y="408.0" width="446.7" height="13.0" rx="2" fill="#d97706"/>
+  <line x1="597.0" y1="414.5" x2="664.0" y2="414.5" stroke="#0f172a" stroke-width="1.5"/>
+  <line x1="597.0" y1="410.5" x2="597.0" y2="418.5" stroke="#0f172a" stroke-width="1.5"/>
+  <line x1="664.0" y1="410.5" x2="664.0" y2="418.5" stroke="#0f172a" stroke-width="1.5"/>
+  <text x="670.0" y="419.0" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="11" fill="#92400e">67% (6–7/10)</text>
+  <text x="183" y="449.5" text-anchor="end" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="12.5" font-weight="600" fill="#0f172a">Hybrid · Ultra</text>
+  <rect x="195" y="431.0" width="536.0" height="13.0" rx="2" fill="#1d4e89"/>
+  <text x="737.0" y="442.0" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="11" fill="#1d4e89">80% (16/20)</text>
+  <rect x="195" y="447.0" width="446.7" height="13.0" rx="2" fill="#d97706"/>
+  <line x1="597.0" y1="453.5" x2="664.0" y2="453.5" stroke="#0f172a" stroke-width="1.5"/>
+  <line x1="597.0" y1="449.5" x2="597.0" y2="457.5" stroke="#0f172a" stroke-width="1.5"/>
+  <line x1="664.0" y1="449.5" x2="664.0" y2="457.5" stroke="#0f172a" stroke-width="1.5"/>
+  <text x="670.0" y="458.0" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="11" fill="#92400e">67% (6–7/10)</text>
+  <text x="530.0" y="514" text-anchor="middle" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-size="12.5" font-weight="600" fill="#475569">Action accuracy (%)</text>
+</svg>
