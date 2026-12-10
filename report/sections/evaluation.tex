@@ -196,7 +196,9 @@ modèle en traite correctement 5 à 7 sur 10, contre 3 ou 4 pour les règles,
 qui ne lisent que le niveau. C'est la bande où l'agent justifie son coût.
 
 \paragraph{Aucun blocage d'une alerte bénigne.} Aucun système à base de
-modèle ne bloque l'une des 8 alertes bénignes. Super et Ultra ne font aucun
+modèle ne bloque l'une des 8 alertes bénignes. Lightning seul notifie
+l'une d'elles alors que l'action attendue est de l'ignorer, d'où le score
+de 7 sur 8 dans le tableau~\ref{tab:eval-groups}. Super et Ultra ne font aucun
 faux blocage, ni sur les 40 alertes, ni sur aucun des trois passages des
 alertes ambiguës. Lightning en fait au plus un par passage, toujours sur une
 alerte ambiguë qui appelait une simple notification ou rien.
