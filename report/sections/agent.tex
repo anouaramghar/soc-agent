@@ -176,12 +176,13 @@ propositions. La page de revue affiche cette trace
 
 \section{Limite face aux injections de prompt}
 
-La boucle transmet l'alerte dans un bloc JSON délimité et échappe les
-chevrons à l'intérieur du bloc. La consigne système demande au modèle de
-traiter les champs de l'alerte et les résultats des outils comme des
-données non fiables. Le contenu d'un journal peut néanmoins
-influencer le verdict ou conduire à une proposition visant une autre IP
-que la source de l'alerte. Les essais d'injection et le durcissement sont
-abordés au chapitre~\ref{chap:redteam}.
+La boucle transmet l'alerte dans un bloc JSON délimité par des balises à
+nonce, avec les chevrons échappés à l'intérieur. La consigne système demande
+au modèle de traiter les champs de l'alerte et les résultats des outils
+comme des données non fiables. Le contenu d'un journal peut néanmoins
+influencer le verdict. La boucle et le serveur MCP de proposition
+vérifient que l'adresse demandée pour un blocage correspond à la source
+enregistrée. Les essais d'injection et le durcissement sont détaillés au
+chapitre~\ref{chap:redteam}.
 
 \endgroup

@@ -1,9 +1,5 @@
-% Rapport du projet Agent SOC IA (T20 : squelette).
-% Chaque chapitre vit dans son propre fichier de sections/, rempli par son ticket,
-% pour que deux tickets ne modifient jamais le même fichier.
-%
-% Compiler depuis report/ :  latexmk -pdf main.tex
-% Nettoyer :                 latexmk -C
+% Compiler depuis report/ avec latexmk -pdf main.tex.
+% Nettoyer les fichiers de compilation avec latexmk -C.
 
 \documentclass[11pt,a4paper]{report}
 
@@ -13,27 +9,41 @@
 \usepackage[margin=2.5cm]{geometry}
 \usepackage{graphicx}
 \usepackage{booktabs}
-\usepackage{hyperref}
+\usepackage[hidelinks,pdfpagelabels]{hyperref}
 
 \title{Agent SOC IA\\[0.5em]
-  \large Triage des alertes Wazuh par un agent IA, avec approbation humaine}
+  \large Triage des alertes Wazuh par un agent IA avec approbation humaine}
 \author{Anouar Amghar \and Marouane Ait Ali \and Hanae El Kalkha}
-\date{\today}
-% TODO (T29): établissement, encadrant et date de soutenance sur la page de titre.
+\date{Décembre 2026}
 
 \begin{document}
 
+\hypersetup{pageanchor=false}
 \maketitle
+\pagenumbering{roman}
+\begin{abstract}
+Agent SOC IA associe la détection Wazuh à une investigation assistée par un
+modèle de langage et soumet toute proposition de blocage à un analyste.
+Un laboratoire Docker permet de vérifier la chaîne jusqu'à la levée du
+blocage. Sur 40 alertes annotées, la comparaison des règles seules, de
+l'agent seul et d'une approche hybride montre un gain sur les alertes
+ambiguës. Des essais avant et après durcissement mesurent l'influence des
+injections de prompt sur les verdicts et examinent les protections qui
+encadrent l'exécution.
+\end{abstract}
+\hypersetup{pageanchor=true}
 \tableofcontents
+\clearpage
+\pagenumbering{arabic}
 
-\input{sections/introduction}  % T29
-\input{sections/lab}           % T26
-\input{sections/executeur}     % T26
-\input{sections/agent}         % T27
-\input{sections/approbation}   % T27
-\input{sections/evaluation}    % T28
-\input{sections/redteam}       % T28
-\input{sections/limites}       % T28
-\input{sections/conclusion}    % T29
+\input{sections/introduction}
+\input{sections/lab}
+\input{sections/executeur}
+\input{sections/agent}
+\input{sections/approbation}
+\input{sections/evaluation}
+\input{sections/redteam}
+\input{sections/limites}
+\input{sections/conclusion}
 
 \end{document}

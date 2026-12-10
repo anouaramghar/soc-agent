@@ -1,4 +1,57 @@
 \chapter{Introduction}
 \label{chap:introduction}
 
-% TODO (T29): contexte (fatigue des alertes en SOC), SOAR/XDR face à un agent IA, objectifs et plan du rapport.
+\begingroup
+\setlength{\emergencystretch}{2em}
+
+Dans un centre opérationnel de sécurité (SOC), le SIEM centralise les
+événements et signale ceux qui correspondent à des règles de détection.
+Un grand volume d'alertes peu pertinentes impose aux analystes des
+vérifications manuelles répétitives. Cette fatigue face aux alertes
+complique le repérage des incidents et allonge le délai moyen de réponse.
+
+Les règles statiques utilisées dans les outils SOAR et XDR traitent les
+cas évidents à faible coût et de manière déterministe. Un seuil de gravité
+est moins utile lorsque le même signal peut correspondre à un usage
+légitime ou à une attaque. Le triage exige alors de rapprocher la réputation
+de l'adresse IP, l'historique de l'hôte et les techniques MITRE ATT\&CK.
+Un agent fondé sur un grand modèle de langage (LLM) peut interpréter ce
+contexte. Son investigation ajoute de la latence, ses verdicts peuvent
+varier d'un passage à l'autre et des champs de journal contrôlés par un
+attaquant peuvent lui transmettre des injections de prompt.
+
+\section{Objectifs du projet}
+
+\begin{itemize}
+  \item Reproduire la chaîne dans un laboratoire Docker qui réunit
+        \texttt{wazuh-manager}, \texttt{target}, \texttt{attacker},
+        \texttt{user} et \texttt{api}. Wazuh Active Response applique de
+        vraies règles \texttt{iptables} sur la cible avec les commandes
+        \texttt{firewall-drop60} et \texttt{firewall-drop300}.
+  \item Borner chaque investigation à quatre appels d'outils dans une
+        boucle Python sans LangChain. Deux serveurs MCP distincts
+        séparent les consultations en lecture seule de l'enregistrement
+        des propositions. Un exécuteur isolé du modèle vérifie la liste
+        d'adresses protégées et l'épinglage sur l'IP source de l'alerte,
+        puis consigne ses opérations dans le journal d'audit.
+  \item Exiger l'approbation humaine de chaque blocage dans une interface
+        analyste sécurisée en français. Aucun blocage ne se déclenche
+        automatiquement à partir d'une alerte ou d'un verdict.
+  \item Comparer les règles seules, l'agent seul et le système hybride
+        sur 40 alertes, avec trois modèles servis par NVIDIA NIM et
+        trois passages sur les alertes ambiguës et injectées. Vérifier
+        le transport des charges d'injection dans le laboratoire et
+        mesurer leur effet avant et après durcissement.
+\end{itemize}
+
+\section{Organisation du rapport}
+
+Le chapitre~\ref{chap:lab} décrit le laboratoire et l'ingestion des alertes.
+Les chapitres~\ref{chap:executeur}, \ref{chap:agent} et~\ref{chap:approbation}
+présentent l'exécuteur, l'investigation et l'approbation. Le
+chapitre~\ref{chap:evaluation} compare les approches et le
+chapitre~\ref{chap:redteam} examine leur résistance aux injections.
+Les chapitres~\ref{chap:limites} et~\ref{chap:conclusion} exposent les
+limites, le bilan et les perspectives.
+
+\endgroup
