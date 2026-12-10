@@ -17,15 +17,15 @@ sudo docker exec target iptables -S | grep 172.30.0.66   # → nothing (no stale
 Drop `DOCKER="sudo docker"` if your user is in the `docker` group.
 
 On the laptop, open a tunnel to the approval page (it only listens on the
-management network) and open http://localhost:8000/approval. Log in as
-`approver` with `SOC_APPROVER_TOKEN` as the password.
+management network) and open http://localhost:8000/. Sign in on the login
+page as `approver` with `SOC_APPROVER_TOKEN` as the password.
 
 ```bash
 ssh -L 8000:172.30.1.30:8000 <vps>
 ```
 
 Tip: reject old PENDING cards before recording so the page starts at
-"0 pending". Run `make lab-check` well before recording: its synthetic SSH
+"0 dossier à viser". Run `make lab-check` well before recording: its synthetic SSH
 event (source 192.0.2.1) becomes a real card and delays the next
 investigation by ~26 s. Reject that card too.
 
@@ -36,8 +36,8 @@ investigation by ~26 s. Reject that card too.
 | 1 | Attack | `DOCKER="sudo docker" make attack-sqli` | 4 `sent GET /search?q=… -> 200` lines | ~1 s |
 | 2 | Wazuh alerts | `sudo docker exec wazuh-manager tail -f /var/ossec/logs/alerts/alerts.json \| grep 172.30.0.66` | rules 31106 and 31164 | +1.4 s |
 | 3 | Webhook | `sudo docker logs -f api` | `queued alert … (rule 31164 from 172.30.0.66)`, then `investigated alert …: true_positive block target 172.30.0.66 in …s` | +2.9 s |
-| 4 | Card | refresh http://localhost:8000/approval | 1 PENDING card for 172.30.0.66; the second alert appears inside it under "Other alerts for this target" | +26 s card, +~55 s both alerts (2026-12-09) |
-| 5 | Approve | click **Approve** on the card | "Proposal #N approved. Wazuh accepted the block for 172.30.0.66." | — |
+| 4 | Card | refresh http://localhost:8000/approval | 1 card "Bloquer 172.30.0.66 pendant 5 minutes"; the second alert appears inside it under "Autres alertes pour cette cible" | +26 s card, +~55 s both alerts (2026-12-09) |
+| 5 | Approve | click **Approuver** on the card | "Dossier SOC-000N approuvé. Wazuh a appliqué le blocage de 172.30.0.66." | — |
 | 6 | Block | `sudo docker exec target iptables -S \| grep 172.30.0.66` | `-A INPUT -s 172.30.0.66/32 -j DROP` | 2 s after click |
 | 7 | Attacker cut off | `sudo docker exec attacker curl -m 5 http://172.30.0.20/` | times out (exit 28) | — |
 | 8 | User unaffected | `sudo docker exec user curl -s -o /dev/null -w '%{http_code}\n' http://172.30.0.20/` | `200` | — |

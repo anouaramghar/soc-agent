@@ -1,0 +1,178 @@
+{% extends "base.html" %}
+{% block title %}Tableau de bord{% endblock %}
+{% macro split(counter, names, total, fills) -%}
+  {% set ns = namespace(x=0) %}
+  <svg class="split" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+    {% for key in names if counter[key] %}
+    {% set w = 100 * counter[key] / total %}
+    <rect x="{{ '%.2f'|format(ns.x) }}" y="0" width="{{ '%.2f'|format(w) }}" height="8" fill="{{ fills[key] }}" stroke="#fff" stroke-width="1.5" vector-effect="non-scaling-stroke"></rect>
+    {% set ns.x = ns.x + w %}
+    {% endfor %}
+  </svg>
+{%- endmacro %}
+{% block style %}
+    /* The day's cases as one journey: the same five stops as every case, counted */
+    .flow { position: relative; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1rem; margin: 0; padding: 1.5rem 1.75rem 1.6rem; list-style: none; }
+    .flow::before { content: ""; position: absolute; left: 1.75rem; right: 20%; top: 2.05rem; border-top: 3px solid var(--blue); }
+    .flow li { position: relative; padding-top: 1.75rem; min-width: 0; }
+    .flow li::before { content: ""; position: absolute; top: 0; left: 0; width: 18px; height: 18px; border-radius: 50%; background: var(--blue); box-sizing: border-box; }
+    .flow li.now::before { background: #fff; border: 4px solid var(--amber); }
+    .flow b { display: block; font-size: 2.6rem; line-height: 1.05; font-weight: 800; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+    .flow li.now b { color: var(--amber); }
+    .flow span { display: block; font-weight: 700; margin-top: .15rem; }
+    .flow small { display: block; font-size: .875rem; color: var(--muted); margin-top: .25rem; }
+    .flow small em { font-style: normal; color: var(--red); font-weight: 600; }
+    .flow a { color: inherit; text-decoration: none; display: block; border-radius: 10px; }
+    .flow a:hover span, .flow a:focus-visible span { color: var(--blue); text-decoration: underline; }
+    .grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 1.25rem; margin-top: 1.25rem; }
+    .span-12 { grid-column: span 12; } .span-4 { grid-column: span 4; }
+    .chart { padding: 1.1rem 1.5rem 1.35rem; }
+    .chart svg.timeline { display: block; width: 100%; height: auto; }
+    .chart text { font-family: var(--font); }
+    /* 24 whole hour cells: the day packed into a fixed grid, oldest on the left */
+    .hours { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 4px; margin: 0 0 1.1rem; padding: 0; list-style: none; }
+    .hours li { height: 2.4rem; border-radius: 6px; background: var(--ground); display: grid; place-items: center; font-size: .75rem; font-weight: 700; color: var(--muted); position: relative; }
+    .hours li.c1 { background: #dbe2fb; color: var(--ink); } .hours li.c2 { background: #9fb0f0; color: var(--ink); } .hours li.c3 { background: var(--blue); color: #fff; }
+    .hours li.attack::after { content: ""; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--red); }
+    .legend { display: flex; flex-wrap: wrap; gap: .4rem 1.25rem; margin: .6rem 0 0; padding: 0; list-style: none; font-size: .85rem; color: var(--muted); }
+    .legend li { display: flex; align-items: center; gap: .45rem; }
+    .key { width: .8rem; height: .8rem; display: inline-block; border-radius: 50%; }
+    .key.k-blue { background: var(--blue); } .key.k-red { background: var(--red); } .key.k-amber { background: var(--amber); }
+    .key.k-green { background: var(--green); } .key.k-grey { background: #9aa3b8; } .key.k-light { background: #8da2f2; }
+    .key.k-ring { background: #fff; border: 2px solid var(--red); }
+    .split { display: block; width: 100%; height: 2rem; margin: .25rem 0 1rem; border-radius: 8px; overflow: hidden; }
+    .figures { margin: 0; padding: 0; list-style: none; display: grid; gap: .5rem; }
+    .figures li { display: grid; grid-template-columns: auto 1fr auto; gap: .6rem; align-items: center; }
+    .figures b { font-size: 1.1rem; }
+    .sources td:first-child { font-family: var(--mono); }
+    .sources .bar-cell { width: 45%; }
+    .muted { color: var(--muted); }
+    @media (prefers-reduced-motion: no-preference) {
+      .timeline circle { animation: pop .6s var(--ease) both; }
+      .hours li { animation: settle .5s var(--ease) both; }
+      .flow li.now::before { animation: wait 1.8s ease-out infinite; }
+      @keyframes pop { from { opacity: 0; } }
+    }
+    @media (max-width: 80rem) { .span-4 { grid-column: span 12; } }
+    @media (max-width: 48rem) {
+      .flow { grid-template-columns: minmax(0, 1fr); gap: 1.1rem; padding-left: 3rem; }
+      .flow::before { left: 1.5rem; right: auto; top: 1.6rem; bottom: 2.5rem; border-top: 0; border-left: 3px solid var(--blue); }
+      .flow li { padding-top: 0; }
+      .flow li::before { left: -1.85rem; top: .7rem; }
+    }
+    @media (max-width: 40rem) { .hours li { height: 1.6rem; font-size: 0; } }
+{% endblock %}
+{% block main %}
+  {% set d_labels = ['true_positive', 'suspicious', 'false_positive'] %}
+  {% set d_actions = ['block', 'notify', 'ignore'] %}
+  {% set label_fill = {'true_positive': '#c92a2a', 'suspicious': '#b8460b', 'false_positive': '#237032'} %}
+  {% set action_fill = {'block': '#3b5bdb', 'notify': '#8da2f2', 'ignore': '#9aa3b8'} %}
+  <div class="page-head">
+    <h1>Tableau de bord</h1>
+    <p>Dernières {{ d.hours }} heures</p>
+  </div>
+
+  {% set proposed = d.actions['block'] + d.actions['notify'] %}
+  <section class="card" aria-labelledby="flow-title">
+    <div class="card-head"><h2 id="flow-title">Parcours des dossiers</h2><span class="sub">les mêmes étapes que chaque dossier, comptées sur {{ d.hours }} h</span></div>
+    <ol class="flow">
+      <li><b>{{ d.alerts }}</b><span>Reçues</span><small>alertes Wazuh</small></li>
+      <li><b>{{ d.investigated }}</b><span>Investiguées</span><small>par l'agent{% if d.flagged %} · <em>{{ d.flagged }} journa{{ 'ux' if d.flagged != 1 else 'l' }} suspect{{ 's' if d.flagged != 1 }}</em>{% endif %}</small></li>
+      <li><b>{{ proposed }}</b><span>Proposées</span><small>{{ d.actions['block'] }} blocage{{ 's' if d.actions['block'] != 1 }} · {{ d.actions['notify'] }} notification{{ 's' if d.actions['notify'] != 1 }}</small></li>
+      <li class="{{ 'now' if pending else '' }}"><a href="/approval"><b>{{ d.approved + d.rejected }}</b><span>Visées</span><small>{{ d.approved }} approuvée{{ 's' if d.approved != 1 }} · {{ d.rejected }} rejetée{{ 's' if d.rejected != 1 }}<br>{% if pending %}{{ pending }} à viser · {% endif %}délai moyen {{ d.mean_decision_s|duration }}</small></a></li>
+      <li><b>{{ d.blocks_applied }}</b><span>Appliquées</span><small>blocages par Wazuh après visa</small></li>
+    </ol>
+  </section>
+
+  <div class="grid">
+    <section class="card span-12" aria-labelledby="timeline-title">
+      <div class="card-head"><h2 id="timeline-title">Alertes dans le temps</h2><span class="sub">par heure, puis une par une (taille et hauteur = niveau Wazuh)</span></div>
+      <div class="chart">
+        {% if d.timeline %}
+        <ol class="hours" aria-label="Alertes par heure">
+          {% for h in range(24) %}
+          {% set in_hour = d.timeline|selectattr('hour', 'equalto', h)|list %}
+          {% set n = in_hour|length %}
+          <li class="{{ 'c3' if n >= 6 else ('c2' if n >= 3 else ('c1' if n else '')) }}{{ ' attack' if in_hour|selectattr('attack')|list }}" title="Il y a {{ 24 - h }} h : {{ n }} alerte{{ 's' if n != 1 }}">{{ n or '' }}</li>
+          {% endfor %}
+        </ol>
+        <svg class="timeline" viewBox="-34 0 770 186" role="img" aria-labelledby="timeline-desc">
+          <desc id="timeline-desc">{{ d.alerts }} alertes sur {{ d.hours }} heures, dont {{ d.labels['true_positive'] }} jugées attaques et {{ d.flagged }} journaux suspects.</desc>
+          {% for lv in [5, 10, 15] %}
+          {% set gy = 160 - 12 - 136 * lv / 15 %}
+          <line x1="0" x2="720" y1="{{ gy }}" y2="{{ gy }}" stroke="#e3e7f1" stroke-width="1"></line>
+          <text x="-8" y="{{ gy + 4 }}" text-anchor="end" font-size="8" fill="#5c6785">{{ lv }}</text>
+          {% endfor %}
+          <line x1="0" x2="720" y1="160" y2="160" stroke="#c5cce0" stroke-width="1"></line>
+          {% for h in [24, 18, 12, 6, 0] %}
+          {% set tx = 720 * (1 - h / d.hours) %}
+          <text x="{{ tx }}" y="180" text-anchor="{{ 'end' if h == 0 else ('start' if h == d.hours else 'middle') }}" font-size="8" fill="#5c6785">{{ 'maintenant' if h == 0 else '−' ~ h ~ ' h' }}</text>
+          {% endfor %}
+          {% for dot in d.timeline|sort(attribute='level') %}
+          <a href="{{ url_for('alert_detail', alert_id=dot.id|urlencode).path }}">
+            <circle cx="{{ dot.x }}" cy="{{ dot.y }}" r="{{ dot.r }}" fill="{{ '#c92a2a' if dot.attack else '#3b5bdb' }}" stroke="#fff" stroke-width="1.5"><title>Niveau {{ dot.level }}{{ ' · attaque' if dot.attack }}{{ ' · journal suspect' if dot.flagged }}</title></circle>
+            {% if dot.flagged %}<circle cx="{{ dot.x }}" cy="{{ dot.y }}" r="{{ dot.r + 3.5 }}" fill="none" stroke="#c92a2a" stroke-width="1.5"></circle>{% endif %}
+          </a>
+          {% endfor %}
+        </svg>
+        <ul class="legend">
+          <li><span class="key k-blue"></span>Alerte</li>
+          <li><span class="key k-red"></span>Jugée attaque</li>
+          <li><span class="key k-ring"></span>Journal suspect (instruction dans le texte)</li>
+        </ul>
+        {% else %}
+        <p class="empty">Aucune alerte sur les {{ d.hours }} dernières heures.</p>
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="card span-4" aria-labelledby="verdicts-title">
+      <div class="card-head"><h2 id="verdicts-title">Verdicts de l'agent</h2></div>
+      <div class="chart">
+        {% set total = d.labels.values()|sum %}
+        {% if total %}
+        {{ split(d.labels, d_labels, total, label_fill) }}
+        <ul class="figures">
+          {% for key in d_labels %}
+          <li><span class="key {{ {'true_positive': 'k-red', 'suspicious': 'k-amber', 'false_positive': 'k-green'}[key] }}"></span><span>{{ labels[key] }}</span><b>{{ d.labels[key] }}</b></li>
+          {% endfor %}
+        </ul>
+        {% else %}<p class="muted">Aucun verdict sur la période.</p>{% endif %}
+      </div>
+    </section>
+
+    <section class="card span-4" aria-labelledby="actions-title">
+      <div class="card-head"><h2 id="actions-title">Actions proposées</h2></div>
+      <div class="chart">
+        {% set total = d.actions.values()|sum %}
+        {% if total %}
+        {{ split(d.actions, d_actions, total, action_fill) }}
+        <ul class="figures">
+          {% for key in d_actions %}
+          <li><span class="key {{ {'block': 'k-blue', 'notify': 'k-light', 'ignore': 'k-grey'}[key] }}"></span><span>{{ actions[key] }}</span><b>{{ d.actions[key] }}</b></li>
+          {% endfor %}
+        </ul>
+        {% else %}<p class="muted">Aucune action sur la période.</p>{% endif %}
+      </div>
+    </section>
+
+    <section class="card span-4" aria-labelledby="sources-title">
+      <div class="card-head"><h2 id="sources-title">Sources les plus actives</h2></div>
+      {% if d.top_sources %}
+      {% set top = d.top_sources[0][1] %}
+      <table class="sources">
+        <thead><tr><th scope="col">Adresse</th><th scope="col" class="num-cell">Alertes</th><th scope="col"><span class="visually-hidden">Part</span></th></tr></thead>
+        <tbody>
+          {% for ip, n in d.top_sources %}
+          <tr>
+            <td><a href="/alerts?ip={{ ip|urlencode }}">{{ ip }}</a></td>
+            <td class="num-cell">{{ n }}</td>
+            <td class="bar-cell"><svg viewBox="0 0 100 6" preserveAspectRatio="none" width="100%" height="8" aria-hidden="true" focusable="false"><rect x="0" y="0" width="{{ '%.1f'|format(100 * n / top) }}" height="6" rx="3" fill="#3b5bdb"></rect></svg></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}<div class="chart"><p class="muted">Aucune adresse source sur la période.</p></div>{% endif %}
+    </section>
+  </div>
+{% endblock %}

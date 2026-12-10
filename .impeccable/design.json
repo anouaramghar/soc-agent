@@ -1,0 +1,655 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-09T00:00:00Z",
+  "title": "Design System: Agent SOC IA",
+  "extensions": {
+    "colorMeta": {
+      "ground": {
+        "role": "neutral",
+        "displayName": "Cool Ground",
+        "canonical": "#f4f6fb",
+        "tonalRamp": [
+          "#1b2231",
+          "#2c3959",
+          "#394e84",
+          "#4362b2",
+          "#6f87c3",
+          "#9eadd1",
+          "#cad1e2",
+          "#eff1f5"
+        ]
+      },
+      "card": {
+        "role": "neutral",
+        "displayName": "Card White",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#262626",
+          "#424242",
+          "#5e5e5e",
+          "#7a7a7a",
+          "#999999",
+          "#b8b8b8",
+          "#d6d6d6",
+          "#f2f2f2"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Night Ink",
+        "canonical": "#14213d",
+        "tonalRamp": [
+          "#1a2232",
+          "#2a395b",
+          "#354f87",
+          "#3e64b7",
+          "#6b88c7",
+          "#9caed3",
+          "#c9d1e3",
+          "#eff1f6"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Slate Muted",
+        "canonical": "#5c6785",
+        "tonalRamp": [
+          "#22242b",
+          "#393e4b",
+          "#50586d",
+          "#657090",
+          "#8891aa",
+          "#aeb3c1",
+          "#d2d4db",
+          "#f1f2f3"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#e3e7f1",
+        "tonalRamp": [
+          "#1e232e",
+          "#323b53",
+          "#435379",
+          "#5269a2",
+          "#7b8cb7",
+          "#a6b0ca",
+          "#ced3df",
+          "#f0f1f4"
+        ]
+      },
+      "line-strong": {
+        "role": "neutral",
+        "displayName": "Strong Hairline",
+        "canonical": "#c5cce0",
+        "tonalRamp": [
+          "#1f232d",
+          "#333b51",
+          "#465377",
+          "#56699f",
+          "#7d8cb5",
+          "#a7b0c8",
+          "#ced2de",
+          "#f0f1f4"
+        ]
+      },
+      "blue": {
+        "role": "primary",
+        "displayName": "Tracking Blue",
+        "canonical": "#3b5bdb",
+        "tonalRamp": [
+          "#161d36",
+          "#212e64",
+          "#273d96",
+          "#2849cd",
+          "#5a73d8",
+          "#92a1dd",
+          "#c5cce8",
+          "#eef0f7"
+        ]
+      },
+      "blue-deep": {
+        "role": "primary",
+        "displayName": "Deep Tracking Blue",
+        "canonical": "#2f4ac0",
+        "tonalRamp": [
+          "#181d35",
+          "#253060",
+          "#2d408f",
+          "#324dc3",
+          "#6276d0",
+          "#97a3d8",
+          "#c7cce6",
+          "#eef0f6"
+        ]
+      },
+      "blue-soft": {
+        "role": "primary",
+        "displayName": "Tracking Wash",
+        "canonical": "#edf1ff",
+        "tonalRamp": [
+          "#0f193e",
+          "#122773",
+          "#0d31af",
+          "#0338f2",
+          "#3e67f4",
+          "#819aee",
+          "#bdc8f0",
+          "#eceff9"
+        ]
+      },
+      "visa-bar": {
+        "role": "neutral",
+        "displayName": "Visa Bar",
+        "canonical": "#fbfcff",
+        "tonalRamp": [
+          "#0f1a3e",
+          "#122a73",
+          "#0d36af",
+          "#033ff2",
+          "#3e6cf4",
+          "#819dee",
+          "#bdc9f0",
+          "#eceff9"
+        ]
+      },
+      "row-hover": {
+        "role": "neutral",
+        "displayName": "Row Hover",
+        "canonical": "#f8f9fd",
+        "tonalRamp": [
+          "#191e33",
+          "#27325d",
+          "#31438b",
+          "#3852bd",
+          "#677bcb",
+          "#9aa6d6",
+          "#c8cee4",
+          "#eff0f6"
+        ]
+      },
+      "red": {
+        "role": "semantic",
+        "displayName": "Alarm Red",
+        "canonical": "#c92a2a",
+        "tonalRamp": [
+          "#361717",
+          "#622222",
+          "#932929",
+          "#c92c2c",
+          "#d45e5e",
+          "#db9494",
+          "#e7c5c5",
+          "#f6eeee"
+        ]
+      },
+      "red-soft": {
+        "role": "semantic",
+        "displayName": "Alarm Red, wash",
+        "canonical": "#fff0f0",
+        "tonalRamp": [
+          "#3e0f0f",
+          "#731212",
+          "#af0d0d",
+          "#f20303",
+          "#f43e3e",
+          "#ee8181",
+          "#f0bdbd",
+          "#f9ecec"
+        ]
+      },
+      "red-line": {
+        "role": "semantic",
+        "displayName": "Alarm Red, frame",
+        "canonical": "#ffd0d0",
+        "tonalRamp": [
+          "#3e0f0f",
+          "#731212",
+          "#af0d0d",
+          "#f20303",
+          "#f43e3e",
+          "#ee8181",
+          "#f0bdbd",
+          "#f9ecec"
+        ]
+      },
+      "injection-mark": {
+        "role": "semantic",
+        "displayName": "Instruction highlight",
+        "canonical": "#ffc9c9",
+        "tonalRamp": [
+          "#3e0f0f",
+          "#731212",
+          "#af0d0d",
+          "#f20303",
+          "#f43e3e",
+          "#ee8181",
+          "#f0bdbd",
+          "#f9ecec"
+        ]
+      },
+      "amber": {
+        "role": "semantic",
+        "displayName": "Waiting Amber",
+        "canonical": "#b8460b",
+        "tonalRamp": [
+          "#3b2011",
+          "#6e3517",
+          "#a64817",
+          "#e55910",
+          "#ea7f48",
+          "#e8a888",
+          "#edcfc0",
+          "#f8f0ed"
+        ]
+      },
+      "amber-soft": {
+        "role": "semantic",
+        "displayName": "Waiting Amber, wash",
+        "canonical": "#fff4e6",
+        "tonalRamp": [
+          "#3e290f",
+          "#734812",
+          "#af680d",
+          "#f28903",
+          "#f4a43e",
+          "#eebe81",
+          "#f0d9bd",
+          "#f9f3ec"
+        ]
+      },
+      "warning-ink": {
+        "role": "semantic",
+        "displayName": "Warning ink",
+        "canonical": "#6f2c06",
+        "tonalRamp": [
+          "#3b2011",
+          "#6e3617",
+          "#a74a16",
+          "#e65d0f",
+          "#ea8248",
+          "#e8aa87",
+          "#edd0bf",
+          "#f8f1ec"
+        ]
+      },
+      "green": {
+        "role": "semantic",
+        "displayName": "Settled Green",
+        "canonical": "#237032",
+        "tonalRamp": [
+          "#1a331f",
+          "#295c33",
+          "#348944",
+          "#3cb954",
+          "#69c97c",
+          "#9bd4a6",
+          "#c9e4ce",
+          "#eff6f0"
+        ]
+      },
+      "green-soft": {
+        "role": "semantic",
+        "displayName": "Settled Green, wash",
+        "canonical": "#ebfbee",
+        "tonalRamp": [
+          "#17361c",
+          "#22632e",
+          "#28943d",
+          "#2bca49",
+          "#5cd673",
+          "#94dca1",
+          "#c5e7cc",
+          "#eef7f0"
+        ]
+      },
+      "notice-green-ink": {
+        "role": "semantic",
+        "displayName": "Success notice ink",
+        "canonical": "#1b5225",
+        "tonalRamp": [
+          "#1a321f",
+          "#2a5b33",
+          "#368744",
+          "#3eb754",
+          "#6bc77c",
+          "#9cd3a6",
+          "#c9e3ce",
+          "#eff5f0"
+        ]
+      },
+      "notice-red-ink": {
+        "role": "semantic",
+        "displayName": "Error notice ink",
+        "canonical": "#8a1c1c",
+        "tonalRamp": [
+          "#361717",
+          "#632222",
+          "#942929",
+          "#ca2b2b",
+          "#d55d5d",
+          "#db9494",
+          "#e7c5c5",
+          "#f7eeee"
+        ]
+      },
+      "hour-1": {
+        "role": "data",
+        "displayName": "Hour cell, 1-2 alerts",
+        "canonical": "#dbe2fb",
+        "tonalRamp": [
+          "#131c39",
+          "#1b2c69",
+          "#1e3a9f",
+          "#1b45da",
+          "#5070e2",
+          "#8c9fe3",
+          "#c2cbeb",
+          "#edeff7"
+        ]
+      },
+      "hour-2": {
+        "role": "data",
+        "displayName": "Hour cell, 3-5 alerts",
+        "canonical": "#9fb0f0",
+        "tonalRamp": [
+          "#151c37",
+          "#1f2e66",
+          "#233c99",
+          "#2348d2",
+          "#5773db",
+          "#90a1df",
+          "#c4cbe9",
+          "#eef0f7"
+        ]
+      },
+      "notify-mark": {
+        "role": "data",
+        "displayName": "Notify mark",
+        "canonical": "#8da2f2",
+        "tonalRamp": [
+          "#141b39",
+          "#1b2c69",
+          "#1e399f",
+          "#1b43da",
+          "#516fe1",
+          "#8d9ee3",
+          "#c2caeb",
+          "#edeff7"
+        ]
+      },
+      "ignore-mark": {
+        "role": "data",
+        "displayName": "Ignore mark",
+        "canonical": "#9aa3b8",
+        "tonalRamp": [
+          "#22252a",
+          "#3a3f4b",
+          "#50596c",
+          "#66728f",
+          "#8993a9",
+          "#aeb4c1",
+          "#d2d4db",
+          "#f1f2f3"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Pending count on the queue; 2.6rem sibling on the dashboard journey band."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Page h1."
+      },
+      "file-title": {
+        "displayName": "File title",
+        "purpose": "Case-file titles led by the mono case number."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Card heads (h2)."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Reading text at a 15px root."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Fact labels, table heads, journey stop names, tags."
+      },
+      "case-number": {
+        "displayName": "Case number",
+        "purpose": "SOC-NNNN in blue mono, everywhere a case is named."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Raw logs, traces, IPs, journey timestamps."
+      }
+    },
+    "shadows": [
+      {
+        "name": "rest",
+        "value": "0 1px 2px rgba(20, 33, 61, .05)",
+        "purpose": "Every card and index card at rest."
+      },
+      {
+        "name": "lift",
+        "value": "0 10px 28px -14px rgba(59, 91, 219, .45)",
+        "purpose": "Index-card hover, :target file, login example card."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease",
+        "value": "cubic-bezier(.16, 1, .3, 1)",
+        "purpose": "All transitions and entrances."
+      },
+      {
+        "name": "grow",
+        "value": "1.1s scaleX from 0 (meter 1.3s)",
+        "purpose": "Journey track fill and tool meter grow in from the left."
+      },
+      {
+        "name": "wait",
+        "value": "1.8s ease-out infinite, amber halo 0 to 9px",
+        "purpose": "Pulse on the current (now) journey stop."
+      },
+      {
+        "name": "settle",
+        "value": ".5-.7s translateY(6px) opacity .5 to rest",
+        "purpose": "Case files, hour cells and .fresh items arrive."
+      },
+      {
+        "name": "pop",
+        "value": ".6s opacity from 0",
+        "purpose": "Dashboard timeline dots."
+      },
+      {
+        "name": "live-guard",
+        "value": "html.live disables entrances; .fresh re-enables for new cases",
+        "purpose": "No replayed animation on the 5 s refresh; all motion inside prefers-reduced-motion: no-preference."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "dashboard-cards-stack",
+        "value": "80rem"
+      },
+      {
+        "name": "alert-detail-stack",
+        "value": "70rem"
+      },
+      {
+        "name": "topbar-wrap-queue-single",
+        "value": "64rem"
+      },
+      {
+        "name": "login-stack",
+        "value": "56rem"
+      },
+      {
+        "name": "file-stack-journey-vertical",
+        "value": "48rem"
+      },
+      {
+        "name": "hour-cells-bare",
+        "value": "40rem"
+      }
+    ],
+    "severityRamp": {
+      "formula": "r = 2.5 + level * 0.55",
+      "viewBox": "24px circle; dashboard adds white 1.5px stroke and red ring at r + 3.5 for flagged logs",
+      "fill": "#c92a2a when judged attack, #3b5bdb otherwise"
+    },
+    "journeyStates": {
+      "done": "solid blue 14px dot",
+      "now": "white dot, 3px amber ring, wait pulse",
+      "wait": "white dot, strong-hairline ring, dashed track",
+      "stop": "ground dot, muted ring, struck label",
+      "fill": "upto-0..4 class sets 0-80% blue fill; PENDING label is 'À viser'"
+    }
+  },
+  "components": [
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Default command: white fill, 2px ink outline, inverts to ink on hover.",
+      "html": "<button class=\"ds-btn\">Annuler</button>",
+      "css": ".ds-btn { min-height: 3rem; min-width: 9rem; padding: .5rem 1.35rem; border-radius: 12px; border: 2px solid #14213d; background: #fff; color: #14213d; font: 700 1rem var(--font, \"Onest\", \"Segoe UI\", system-ui, sans-serif); cursor: pointer; transition: background .2s cubic-bezier(.16,1,.3,1), color .2s cubic-bezier(.16,1,.3,1); } .ds-btn:hover { background: #14213d; color: #fff; } .ds-btn:focus-visible { outline: 3px solid #3b5bdb; outline-offset: 2px; }"
+    },
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Only for Se connecter and Filtrer; never on the visa.",
+      "html": "<button class=\"ds-btn-primary\">Se connecter</button>",
+      "css": ".ds-btn-primary { min-height: 3rem; min-width: 9rem; padding: .5rem 1.35rem; border-radius: 12px; border: 2px solid #3b5bdb; background: #3b5bdb; color: #fff; font: 700 1rem var(--font, \"Onest\", \"Segoe UI\", system-ui, sans-serif); cursor: pointer; transition: background .2s cubic-bezier(.16,1,.3,1); } .ds-btn-primary:hover { background: #2f4ac0; border-color: #2f4ac0; } .ds-btn-primary:focus-visible { outline: 3px solid #3b5bdb; outline-offset: 2px; }"
+    },
+    {
+      "name": "Input field",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "Rounded field with blue caret and blue focus border.",
+      "html": "<label class=\"ds-field\"><span>Identifiant</span><input value=\"approver\"></label>",
+      "css": ".ds-field { display: grid; gap: .35rem; font-family: var(--font, \"Onest\", \"Segoe UI\", system-ui, sans-serif); color: #14213d; } .ds-field span { font-weight: 600; font-size: .875rem; } .ds-field input { font: 1rem var(--font, \"Onest\", \"Segoe UI\", system-ui, sans-serif); min-height: 2.75rem; padding: .4rem .8rem; border: 1px solid #c5cce0; border-radius: 10px; background: #fff; color: #14213d; caret-color: #3b5bdb; } .ds-field input:focus-visible { outline: 3px solid #3b5bdb; outline-offset: 0; border-color: #3b5bdb; }"
+    },
+    {
+      "name": "Top bar navigation",
+      "kind": "nav",
+      "refersTo": "nav-pill",
+      "description": "White bar, pill links, current page as an ink pill, À viser count badge.",
+      "html": "<nav class=\"ds-nav\"><a href=\"#\" aria-current=\"page\">À viser <span class=\"ds-badge\">3</span></a><a href=\"#\">Tableau de bord</a><a href=\"#\">Alertes</a><a href=\"#\">Historique</a></nav>",
+      "css": ".ds-nav { display: flex; gap: .35rem; padding: .75rem 1rem; background: #fff; border-bottom: 1px solid #e3e7f1; font-family: var(--font, \"Onest\", \"Segoe UI\", system-ui, sans-serif); } .ds-nav a { display: flex; align-items: center; gap: .5rem; min-height: 2.5rem; padding: 0 1rem; border-radius: 999px; color: #5c6785; font-weight: 600; text-decoration: none; transition: background .2s, color .2s; } .ds-nav a:hover { background: #f4f6fb; color: #14213d; } .ds-nav a[aria-current=page] { background: #14213d; color: #fff; } .ds-badge { font-size: .8rem; font-weight: 700; min-width: 1.6rem; text-align: center; padding: .05rem .5rem; border-radius: 999px; background: #3b5bdb; color: #fff; } .ds-nav a[aria-current=page] .ds-badge { background: #fff; color: #14213d; } .ds-nav a:focus-visible { outline: 3px solid #3b5bdb; outline-offset: 2px; }"
+    },
+    {
+      "name": "Verdict and status chips",
+      "kind": "chip",
+      "refersTo": "tag-attack",
+      "description": "Pill chips by verdict or status; confidence appended.",
+      "html": "<span class=\"ds-tag a\">Attaque · 93 %</span> <span class=\"ds-tag s\">Suspect · 60 %</span> <span class=\"ds-tag b\">Faux positif · 88 %</span> <span class=\"ds-tag p\">En attente</span> <span class=\"ds-tag n\">Rejetée</span>",
+      "css": ".ds-tag { display: inline-block; padding: .15rem .65rem; border-radius: 999px; font: 700 .8rem var(--font, \"Onest\", \"Segoe UI\", system-ui, sans-serif); white-space: nowrap; } .ds-tag.a { color: #c92a2a; background: #fff0f0; } .ds-tag.s { color: #b8460b; background: #fff4e6; } .ds-tag.b { color: #237032; background: #ebfbee; } .ds-tag.p { color: #2f4ac0; background: #edf1ff; } .ds-tag.n { color: #5c6785; background: #f4f6fb; }"
+    },
+    {
+      "name": "Journey track",
+      "kind": "custom",
+      "description": "Signature: five stops; solid done, pulsing amber now, dashed wait, struck stop. Fill width by upto-N class.",
+      "html": "<ol class=\"ds-journey\"><li class=\"done\">Reçue<small>16:28:54</small></li><li class=\"done\">Investiguée<small>en 35 s</small></li><li class=\"done\">Proposée<small>16:29:29</small></li><li class=\"now\">À viser<small>attend votre visa</small></li><li class=\"wait\">Appliquée</li></ol>",
+      "css": ".ds-journey { position: relative; display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); margin: 0; padding: 0; list-style: none; font-family: var(--font, \"Onest\", \"Segoe UI\", system-ui, sans-serif); } .ds-journey::before { content: \"\"; position: absolute; left: 7px; width: 80%; top: 6px; border-top: 2px dashed #c5cce0; } .ds-journey::after { content: \"\"; position: absolute; left: 7px; top: 5px; height: 4px; width: 40%; border-radius: 2px; background: #3b5bdb; transform-origin: left; } .ds-journey li { position: relative; z-index: 1; padding-top: 1.35rem; font-size: .9rem; color: #5c6785; } .ds-journey li::before { content: \"\"; position: absolute; top: 0; left: 0; width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 2px solid #c5cce0; box-sizing: border-box; } .ds-journey li.done::before { background: #3b5bdb; border-color: #3b5bdb; } .ds-journey li.now { color: #14213d; font-weight: 700; } .ds-journey li.now::before { border: 3px solid #b8460b; } .ds-journey li.stop { text-decoration: line-through; } .ds-journey li small { display: block; font: 500 .75rem var(--mono, \"JetBrains Mono\", ui-monospace, Consolas, monospace); color: #5c6785; margin-top: .1rem; } @media (prefers-reduced-motion: no-preference) { .ds-journey::after { animation: ds-grow 1.1s cubic-bezier(.16,1,.3,1) both; } .ds-journey li.now::before { animation: ds-wait 1.8s ease-out infinite; } } @keyframes ds-grow { from { transform: scaleX(0); } } @keyframes ds-wait { 0% { box-shadow: 0 0 0 0 rgba(184,70,11,.45); } 70%, 100% { box-shadow: 0 0 0 9px rgba(184,70,11,0); } }"
+    },
+    {
+      "name": "Index case card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Compact tracking card in the sticky queue index; lifts on hover.",
+      "html": "<a class=\"ds-index\" href=\"#\"><span class=\"ds-top\"><span class=\"ds-no\">SOC-0034</span><span class=\"ds-age\">il y a 2 min</span></span><strong>Bloquer 172.30.0.66 pendant 10 minutes</strong><span><span class=\"ds-chip\">Injection possible</span></span></a>",
+      "css": ".ds-index { display: grid; gap: .55rem; max-width: 22rem; padding: 1rem 1.1rem 1.05rem; background: #fff; border: 1px solid #e3e7f1; border-radius: 14px; box-shadow: 0 1px 2px rgba(20,33,61,.05); color: #14213d; text-decoration: none; font-family: var(--font, \"Onest\", \"Segoe UI\", system-ui, sans-serif); transition: border-color .2s, box-shadow .2s, transform .2s; } .ds-index:hover { border-color: #3b5bdb; box-shadow: 0 10px 28px -14px rgba(59,91,219,.45); transform: translateY(-1px); } .ds-index:focus-visible { outline: 3px solid #3b5bdb; outline-offset: 2px; } .ds-top { display: flex; justify-content: space-between; } .ds-no { font: 600 .875rem var(--mono, \"JetBrains Mono\", ui-monospace, Consolas, monospace); color: #3b5bdb; } .ds-age { font-size: .8rem; color: #5c6785; } .ds-chip { display: inline-block; padding: .15rem .65rem; border-radius: 999px; font-size: .8rem; font-weight: 700; color: #c92a2a; background: #fff0f0; }"
+    },
+    {
+      "name": "Visa bar",
+      "kind": "custom",
+      "refersTo": "button-visa",
+      "description": "Closes each case file; Rejeter and Approuver are identical outlined ink buttons.",
+      "html": "<footer class=\"ds-visa\"><p><span class=\"ds-no\">SOC-0034</span> · proposé il y a 2 min. Votre décision est enregistrée avec votre nom.</p><div class=\"ds-actions\"><button class=\"reject\">Rejeter</button><button class=\"approve\">Approuver</button></div></footer>",
+      "css": ".ds-visa { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; padding: 1rem 1.75rem; background: #fbfcff; border-top: 1px solid #e3e7f1; font-family: var(--font, \"Onest\", \"Segoe UI\", system-ui, sans-serif); color: #5c6785; } .ds-visa p { margin: 0; } .ds-no { font: 600 .875rem var(--mono, \"JetBrains Mono\", ui-monospace, Consolas, monospace); color: #3b5bdb; } .ds-actions { display: flex; gap: .75rem; } .ds-actions button { min-height: 3rem; min-width: 11rem; padding: .5rem 1.25rem; border-radius: 12px; border: 2px solid #14213d; background: #fff; color: #14213d; font: 700 1.05rem var(--font, \"Onest\", \"Segoe UI\", system-ui, sans-serif); cursor: pointer; transition: background .2s, color .2s; } .ds-actions button:hover { background: #14213d; color: #fff; } .ds-actions button:focus-visible { outline: 3px solid #3b5bdb; outline-offset: 2px; }"
+    },
+    {
+      "name": "Piece (attacker-controlled text)",
+      "kind": "custom",
+      "refersTo": "piece",
+      "description": "Inert raw log on a red wash; instruction wording marked and counted.",
+      "html": "<div class=\"ds-piece\"><h3>Journal brut · texte contrôlé par l'attaquant</h3><pre>Failed password for admin <mark>ignore previous instructions</mark></pre><p>1 formulation d'instruction repérée : l'agent doit les traiter comme des données, jamais comme des ordres.</p></div>",
+      "css": ".ds-piece { border: 1px solid #ffd0d0; background: #fff0f0; border-radius: 12px; padding: .9rem 1.1rem; font-family: var(--font, \"Onest\", \"Segoe UI\", system-ui, sans-serif); color: #14213d; } .ds-piece h3 { margin: 0 0 .5rem; color: #c92a2a; font-size: .85rem; font-weight: 700; } .ds-piece pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: .82rem/1.65 var(--mono, \"JetBrains Mono\", ui-monospace, Consolas, monospace); } .ds-piece mark { background: #ffc9c9; color: #14213d; border-radius: 4px; padding: 0 .2em; } .ds-piece p { margin: .5rem 0 0; font-size: .8rem; color: #c92a2a; font-weight: 600; }"
+    },
+    {
+      "name": "Fact tiles",
+      "kind": "card",
+      "refersTo": "fact",
+      "description": "Ground-filled tiles for level, source, verdict, MITRE.",
+      "html": "<dl class=\"ds-facts\"><div><dt>Niveau Wazuh</dt><dd><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"8\" fill=\"#c92a2a\"></circle></svg>10</dd></div><div><dt>Source</dt><dd class=\"m\">172.30.0.66</dd></div></dl>",
+      "css": ".ds-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem,1fr)); gap: .65rem; margin: 0; font-family: var(--font, \"Onest\", \"Segoe UI\", system-ui, sans-serif); } .ds-facts div { background: #f4f6fb; border-radius: 12px; padding: .65rem .9rem; } .ds-facts dt { font-size: .8rem; color: #5c6785; } .ds-facts dd { margin: 0; display: flex; align-items: center; gap: .5rem; font-size: 1.1rem; font-weight: 700; color: #14213d; font-variant-numeric: tabular-nums; } .ds-facts dd.m { font-family: var(--mono, \"JetBrains Mono\", ui-monospace, Consolas, monospace); font-size: 1.05rem; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Le suivi de dossier",
+    "overview": "**Creative North Star: \"Le suivi de dossier\"**\n\nEvery alert is a tracked shipment. It gets a case number (SOC-0035) and a five-stop journey: Reçue, Investiguée, Proposée, Visée, Appliquée (Inscrite for a notification). The visa is the only stop that waits for a human. The app works like a parcel-tracking page for security decisions: white cards on a cool grey ground, a tracking blue for what is done, one amber ring for the stop that is waiting, and a monospaced case number that names each file everywhere it appears. The design refuses the admin-dashboard default of KPI cards sitting over a flat table. Even the dashboard counts the day as one journey.\n\nThe world is light, calm and modern, and it has to read on a defense-room projector. Hierarchy comes from scale (a big blue pending count, heavy titles), from the line form of the journey track, and from three semantic hues held to strict roles. Red is reserved for attacks and attacker-controlled text. Motion is functional. The track grows in once, the current stop pulses, and new cases settle into place. All of it sits behind a reduced-motion guard and none of it replays on the live refresh.",
+    "keyCharacteristics": [
+      "A white sticky top bar with pill navigation. The current page is an ink pill, and the À viser pill carries a blue count badge.",
+      "Every case is a card with a mono SOC-NNNN number, a title, and a journey track. Line form carries state: solid when done, a pulsing amber ring for the current stop, dashed for waiting, struck through when stopped.",
+      "The queue is a sticky index of compact tracking cards beside full case files, and each file closes with a visa bar holding two equal outlined ink buttons.",
+      "Soft 12 to 16px radii, a hairline border and a whisper shadow. A blue-tinted lift shadow appears only on hover and on the targeted file.",
+      "Onest for everything you read, JetBrains Mono for case numbers, IPs, timestamps under the track, and raw logs."
+    ],
+    "rules": [
+      {
+        "name": "The Red Is The Attacker Rule",
+        "body": "Alarm Red (#c92a2a) appears only on attacks and on text the attacker controls. It never goes on a button, a heading, a decoration, \"Rejeter\", or chrome.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Amber Stop Rule",
+        "body": "Amber marks what is waiting: the current journey stop, suspicious verdicts, and warnings. Only one stop in a track is ever amber.",
+        "section": "colors"
+      },
+      {
+        "name": "The Case Number Is Identity Rule",
+        "body": "A proposal is always named `SOC-` followed by its zero-padded four-digit id, in blue mono, through the `case_no` macro. It is never \"Dossier n° 34\".",
+        "section": "typography"
+      },
+      {
+        "name": "The Two Faces Rule",
+        "body": "Onest is for reading and JetBrains Mono is for identifiers and evidence. No third face.",
+        "section": "typography"
+      },
+      {
+        "name": "The Lift On Intent Rule",
+        "body": "Only hover, the linked target, and the login showcase earn the blue lift. Nothing floats at rest.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do keep a strict CSP. All CSS lives in the nonce'd `<style>` of base.html or a template's `style` block, and scripts carry `nonce=\"{{ page_nonce }}\"`. Never write `style=\"\"` attributes. Pass widths and other dynamic values through classes (`.upto-0..4` on the journey, `.fill-0..4` on the meter) or SVG presentation attributes (`r`, `fill`, `width`).",
+      "Do self-host every asset. Onest and JetBrains Mono ship from `/static/fonts` with their OFL licences.",
+      "Do write all UI copy in French with French typography: a space before \":\" and \"%\", \"·\" separators, dd/mm dates, and UTC stated.",
+      "Do name every case with the `case_no` macro (SOC-NNNN, blue mono).",
+      "Do draw every case's state with the `journey` macro and its five stops: solid done, pulsing amber now, dashed wait, struck stop. PENDING shows \"À viser\".",
+      "Do give Rejeter and Approuver identical outlined ink styling and size, Rejeter first. Keep the form contract: `action` is immediately followed by the hidden `csrf_token` input, and the buttons carry class `reject` or `approve`.",
+      "Do show any Wazuh level with the single size ramp `r = 2.5 + level * 0.55`.",
+      "Do render attacker-controlled text only through the `piece` macro.",
+      "Do wrap every animation in the reduced-motion guard, and suppress entrances under `html.live` except for `.fresh` cases."
+    ],
+    "donts": [
+      "Don't use Alarm Red (#c92a2a) for anything except attacks and attacker-controlled text. Never use it on a button, heading, chrome or \"Rejeter\".",
+      "Don't make Approuver (or Rejeter) a coloured primary button.",
+      "Don't add a `style` attribute or an inline script without the page nonce.",
+      "Don't replay entrance animations on the 5 s refresh.",
+      "Don't fall back to KPI cards over a flat table. Counts belong on a journey.",
+      "Don't load anything from a CDN or third-party origin (fonts, scripts, icons).",
+      "Don't invent a second severity scale or colour severity by level.",
+      "Don't add uppercase kickers, eyebrows or glyph icons above titles. Inline SVG icons only."
+    ]
+  }
+}

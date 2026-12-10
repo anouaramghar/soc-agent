@@ -26,7 +26,7 @@ attacker / user ─▶ target (nginx + sshd + Wazuh agent + iptables)
 | Directory | Contents |
 |---|---|
 | `lab/` | Docker Compose lab (`wazuh-manager`, `target`, `attacker`, `user`, `api`), Wazuh config, webhook integration, red-team transport check ([`lab/RED_TEAM.md`](lab/RED_TEAM.md)) |
-| `backend/` | FastAPI webhook receiver (`POST /webhook/wazuh`), `(rule_id, srcip)` deduplicator, serial background worker, and `/approval` web UI |
+| `backend/` | FastAPI webhook receiver (`POST /webhook/wazuh`), `(rule_id, srcip)` deduplicator, serial background worker, and the French analyst web app (login, `/approval` queue, dashboard, alerts, history) |
 | `agent/` | LLM client with disk completion cache (`agent/llm.py`) and bounded 4-step investigation loop (`agent/loop.py`) |
 | `mcp_servers/` | Two stdio MCP servers: read-only `soc_investigate.py` and propose-only `soc_respond.py` |
 | `executor/` | Isolated Wazuh Active Response client (`firewall-drop60` / `firewall-drop300`), allow-list enforcement, and audit logging ([`executor/README.md`](executor/README.md)) |
@@ -120,7 +120,14 @@ Forward a loopback port over SSH to the API's management address (works when the
 ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8081:172.30.1.30:8000 <you>@<vps>
 ```
 
-Open `http://127.0.0.1:8081/approval` and sign in as `approver` with `SOC_APPROVER_TOKEN` as the password:
+Open `http://127.0.0.1:8081/` and sign in on the login page as `approver` with `SOC_APPROVER_TOKEN` as the password (8-hour session cookie; five failed attempts in five minutes lock the client out briefly). To add named analysts or a read-only account for the defense jury:
+
+```bash
+uv run python -m backend.users add alice            # analyst: can approve and reject
+uv run python -m backend.users add jury --viewer    # read-only
+```
+
+The app ("Agent SOC IA", in French) has four pages: **À viser** (the approval queue, home page), **Tableau de bord** (last 24 h: alerts over time, verdicts, proposed actions, top sources, decisions, mean proposal → decision time, suspect raw logs), **Alertes** (filterable list and a detail page with the escaped raw `full_log`, instruction-like wording marked, verdict, MITRE and tool trace) and **Historique** (who decided what, and what Wazuh applied). HTTP Basic still works for scripts. On the queue:
 
 - Pending block proposals are grouped into **one card per target IP**, with related alerts listed inside the card.
 - The page refreshes queued/active counts and cards every five seconds, pausing DOM replacement while a tool trace is expanded or a form control is focused.
@@ -162,7 +169,7 @@ Run `latexmk -C` in `report/` to remove generated build files.
 
 - **Docker permission denied:** pass `DOCKER="sudo docker"` before `make` targets (`lab-up`, `lab-down`, `lab-check`, `block-test`, `executor-test`, `attack-*`) or `scripts/red_team_check.py`.
 - **`api` refuses to start:** verify `SOC_WEBHOOK_TOKEN` is non-empty and not `change-me`, `SOC_LLM_PROVIDER` is `openrouter` or `nim`, and its corresponding API key is set in `.env`.
-- **`/approval` returns `503`:** either `SOC_APPROVER_TOKEN` is unset / `change-me` (page disabled), or SQLite is momentarily locked by the worker (retry after a second).
+- **`/approval` returns `503`:** either `SOC_APPROVER_TOKEN` is unset / `change-me` and no account was created with `backend.users` (login disabled), or SQLite is momentarily locked by the worker (retry after a second).
 - **`POST /webhook/wazuh` returns `503`:** either the in-memory queue (1000 alerts) is full or SQLite was busy past 2 s; when the queue is full, the alert is still saved and the deduplication key is not remembered so a retry can queue it.
 - **Stale blocks or cards before a live demo:** check `docker exec target iptables -S | grep 172.30.0.66` before running `make block-test`, `make executor-test`, or `make attack-*`, and reject old `PENDING` cards (including the synthetic `192.0.2.1` card from `make lab-check`) before recording.
 

@@ -32,10 +32,12 @@ from functools import partial
 from pathlib import Path
 
 from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
 from backend.approval import create_approval_router
 from backend.dedup import Deduplicator
+from backend.web import STATIC, LoginRequired, WebAuth, create_web_router, login_redirect
 from backend.worker import (
     INVESTIGATION_TIMEOUT,
     Investigation,
@@ -161,7 +163,12 @@ def create_app(
     async def health():
         return {"status": "ok", "queued": app.state.queue.qsize()}
 
-    app.include_router(create_approval_router(db_path, db_timeout))
+    # The analyst web app (T36): one sign-in shared by the queue and the other pages.
+    web = WebAuth(db_path, db_timeout)
+    app.include_router(create_web_router(web))
+    app.include_router(create_approval_router(db_path, db_timeout, web))
+    app.add_exception_handler(LoginRequired, login_redirect)
+    app.mount("/static", StaticFiles(directory=STATIC), name="static")
     return app
 
 
