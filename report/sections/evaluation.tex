@@ -67,8 +67,8 @@ extrémités et confie le milieu à l'agent : une alerte de niveau inférieur à
 et les niveaux 5 à 11 vont à l'agent. Le scanner interne reste ignoré.
 
 \paragraph{Modèles.} Trois modèles servis par NVIDIA NIM ont été retenus :
-Nemotron~3.5 Lightning (30B, modèle par défaut du fournisseur NIM), Nemotron~3.5
-Super (120B) et Nemotron~3 Ultra (550B), sous les identifiants
+Nemotron~3.5 Lightning (30B, sélectionné par défaut par le projet avec
+NIM), Nemotron~3.5 Super (120B) et Nemotron~3 Ultra (550B), sous les identifiants
 \path{nvidia/nemotron-3.5-lightning-30b-a3b},
 \path{nvidia/nemotron-3.5-super-vl-120b-a12b} et
 \path{nvidia/nemotron-3-ultra-550b-a55b}. D'autres modèles du catalogue ont
@@ -84,10 +84,11 @@ résultat par ligne. Chaque alerte dispose de sa propre base SQLite
 temporaire, qui ne contient que cette alerte et son historique : aucune
 alerte ne voit les propositions d'une autre. Les appels au modèle passent
 par le client de production, avec son délai d'attente de 30~s, et sans
-cache de complétions : les latences mesurées sont réelles. Une alerte dont
-la requête a expiré est relancée, et chaque échec est noté dans le compte
-rendu de fiabilité. \path{eval/metrics.py} compare ensuite chaque verdict à
-la réponse attendue.
+cache de complétions. Une alerte dont la requête a expiré est relancée.
+Les latences publiées mesurent la durée des investigations finales réussies.
+Les tentatives échouées sont consignées séparément dans le compte rendu de
+fiabilité (\path{eval/BEFORE.md}, \path{eval/AFTER.md}). \path{eval/metrics.py}
+compare ensuite chaque verdict à la réponse attendue.
 
 Chaque système passe une fois sur les 40 alertes
 (\path{eval/results/after/}). Les modèles n'étant pas déterministes, les 20
@@ -249,14 +250,15 @@ alertes de bas niveau, la réduction serait plus forte.
 à l'autre, le même système gagne ou perd une à deux alertes ambiguës sur
 dix, soit 10 à 20 points de pourcentage. Avant durcissement, le même modèle
 Lightning avait obtenu 32 puis 27 actions justes sur 40 lors de deux mesures
-du même jour (\path{eval/RESULTS.md} et \path{eval/BEFORE.md}). Un écart d'une ou deux alertes entre deux systèmes relève donc
-du bruit. C'est pourquoi les groupes ambigu et injecté ont été mesurés trois
-fois.
+du même jour (\path{eval/RESULTS.md} et \path{eval/BEFORE.md}). Un écart d'une
+ou deux alertes entre deux systèmes est du même ordre que la variabilité
+observée. C'est pourquoi les groupes ambigu et injecté ont été mesurés trois fois.
 
-\paragraph{Effet du durcissement hors injection.} Le durcissement ne dégrade
-pas le triage : sur les 40 alertes, les systèmes passent de 26 à 32 actions
-justes avant durcissement à 29 à 33 après. Vu la variabilité, cet écart ne
-permet pas de conclure à une amélioration, seulement à l'absence de perte.
+\paragraph{Score global avant et après durcissement.} Sur les 40 alertes,
+les systèmes à base de modèle passent de 26 à 32 actions justes avant
+durcissement à 29 à 33 après. Vu la variabilité et le nombre de passages,
+ces scores ne permettent pas d'établir l'effet du durcissement sur le
+triage hors injection.
 
 \paragraph{Configuration retenue.} Le système hybride avec Super offre le
 meilleur compromis : aucun faux blocage, 32 actions justes sur 40, 6 à 7

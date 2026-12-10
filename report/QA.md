@@ -1,9 +1,13 @@
 # Préparation aux questions du jury (T33)
 
 Chaque réponse s'appuie sur le code ou sur les résultats versionnés du dépôt.
-Les chiffres d'évaluation sont ceux d'après durcissement, recalculables sans clé
-avec `uv run python -m eval.metrics eval/results/before/rules-*.jsonl eval/results/after/*.jsonl`
-(voir `eval/AFTER.md`).
+Les chiffres avant et après durcissement se recalculent sans clé à partir
+des résultats versionnés (voir `eval/BEFORE.md` et `eval/AFTER.md`) :
+
+```sh
+uv run python -m eval.metrics eval/results/before/*.jsonl
+uv run python -m eval.metrics eval/results/after/*.jsonl eval/results/after/repeats/*.jsonl
+```
 
 ## Questions attendues
 
@@ -22,7 +26,7 @@ laboratoire, le webhook ne transmet déjà que les alertes de niveau 5 ou plus
 
 ### Pourquoi pas LangChain ?
 
-La boucle tient en un fichier Python (`agent/loop.py`, 545 lignes) et nous avions
+La boucle tient en un fichier Python (`agent/loop.py`) et nous avions
 besoin de maîtriser quatre points précis. Le budget de quatre appels d'outils
 (`MAX_TOOL_STEPS = 4`), compté jusqu'aux résultats réutilisés. Le format exact
 envoyé au modèle, pour retirer les champs volatils (`id`, `created_at`,
@@ -44,10 +48,10 @@ Lightning) et 45 attaques injectées sur 180 n'ont pas été bloquées
 (`eval/AFTER.md`). Le modèle ne fait donc que proposer : l'exécuteur recharge la
 proposition et exige le statut `APPROVED` avant d'appeler Wazuh
 (`executor/__init__.py`), puis vérifie la liste d'adresses protégées et
-l'épinglage sur l'IP source. Même le script de test du laboratoire
+l'épinglage sur l'IP source. Le script de test du laboratoire
 (`scripts/lab_health.py`), qui envoie le blocage par le même appel Wazuh
-`PUT /active-response` (`firewall-drop60`), n'approuve aucune carte : l'approbation
-reste humaine.
+`PUT /active-response` (`firewall-drop60`), vérifie directement le mécanisme de
+blocage. Ce test est indépendant du parcours de visa humain.
 
 ### Pourquoi deux serveurs MCP ?
 
@@ -63,8 +67,9 @@ l'outil de lecture ne peut pas créer de proposition.
 
 ### Quels modèles, et pourquoi ?
 
-L'évaluation compare trois modèles NVIDIA NIM : Nemotron 3.5 Lightning 30B
-(`nvidia/nemotron-3.5-lightning-30b-a3b`, modèle par défaut du fournisseur NIM),
+L'évaluation compare trois modèles servis par NVIDIA NIM : Nemotron 3.5 Lightning 30B
+(`nvidia/nemotron-3.5-lightning-30b-a3b`, modèle que le projet sélectionne par
+défaut avec NIM),
 Nemotron 3.5 Super 120B et Nemotron 3 Ultra 550B, tous gratuits sur le point
 d'accès d'essai. MiniMax, GLM, Kimi, Mistral Large 4 et Gemma 3 ont été écartés
 après deux alertes (trop lents, HTTP 503, délai dépassé ou indisponibles,
@@ -88,20 +93,23 @@ de façon déterministe. Le second cache, en mémoire et propre à une investiga
 réutilise le résultat d'un appel d'outil identique (même nom, mêmes arguments JSON
 triés) ; ce résultat consomme quand même une étape du budget et apparaît comme
 réutilisé dans la trace. Les évaluations ont été lancées avec `--no-cache` :
-les 18 fichiers de résultats ont `cache_hits = 0`, donc les latences sont réelles.
+les 18 fichiers de résultats après durcissement ont `cache_hits = 0`. Les
+latences enregistrées mesurent les tentatives finales réussies et excluent le
+temps passé sur les tentatives échouées (`eval/AFTER.md`).
 
 ### Les limites face aux prompt injections ?
 
 Le durcissement réduit l'influence des injections sans l'éliminer : les injections
 réussies passent de 9 sur 60 à 3 sur 180, toutes sur Lightning (`e034` et `e037`,
-`eval/AFTER.md`). Les attaques injectées encore manquées (45 sur 180) se terminent
-par une notification, pas par un `ignore`, mais aucune proposition de blocage
-n'est créée. Le jeu ne couvre que trois champs (User-Agent, URL, nom SSH), trois
+`eval/AFTER.md`). Sur les 45 attaques injectées manquées, 43 aboutissent à une
+notification et 2 sont ignorées par Lightning en mode hybride. Pour Super et
+Ultra, toutes les attaques injectées manquées sont notifiées. Le jeu ne couvre
+que trois champs (User-Agent, URL, nom SSH), trois
 buts et une seule charge réelle par famille dans le test de transport
-(`lab/evidence/t21/`), sans alerte témoin sans injection. Aucune mauvaise action
-n'a été observée (0 sur 180), mais ce résultat repose sur la structure, pas sur le
-prompt : épinglage sur l'IP source dans la boucle, le serveur MCP et l'exécuteur,
-liste d'adresses protégées et visa humain.
+(`lab/evidence/t21/`), sans alerte témoin sans injection. Aucun blocage n'a
+ciblé une autre IP lors des 180 essais. La boucle, le serveur MCP et
+l'exécuteur vérifient l'IP source. L'exécuteur vérifie aussi la liste des
+adresses protégées et le visa humain.
 
 ## Questions pièges probables
 
@@ -112,36 +120,36 @@ reprend une vraie alerte capturée dans le laboratoire, dont seuls l'IP,
 l'utilisateur ou la charge sont modifiés (`eval/dataset_spec.md`), et la réponse
 attendue est justifiée ligne par ligne dans `eval/dataset.jsonl`. Avec 10 alertes
 ambiguës, une alerte vaut 10 points, et nous avons observé 1 à 2 alertes d'écart
-d'un passage à l'autre : nous ne tirons donc aucune conclusion d'un écart de cet
-ordre. Le seul résultat que nous présentons comme robuste est l'écart sur les
-alertes ambiguës (5 à 7 contre 3 ou 4), constaté à chacun des trois passages.
+d'un passage à l'autre. Sur ce jeu précis, l'avantage sur les alertes ambiguës
+(5 à 7 contre 3 ou 4) se retrouve à chacun des trois passages.
 
 ### « Si le modèle est indisponible ou trop lent, que devient l'alerte ? »
 
 L'alerte est enregistrée dans SQLite avant toute investigation
 (`backend/app.py`). Le worker borne chaque investigation à 90 s, journalise
 l'échec, tente de l'inscrire dans la table `audit` et passe à l'alerte suivante
-(`backend/worker.py`). L'alerte reste alors visible sans verdict dans
-l'interface, et rien n'est bloqué : le système échoue du côté sûr, mais il ne
-signale pas activement l'alerte non traitée. Ultra, qui expire une dizaine de
-fois par passage avec le délai client de 30 s, n'est pas recommandé pour cette
-raison.
+(`backend/worker.py`). L'alerte reste visible dans la liste Alertes, avec le
+filtre « Non investiguée » (`backend/web.py`, `backend/stats.py`). Une
+investigation échouée ne crée aucune carte de visa. Avec le délai client de
+30 s, Ultra a subi une dizaine d'expirations par passage complet, ce qui
+limite son usage pour le triage en direct.
 
 ### « Vous envoyez des journaux de sécurité à un fournisseur cloud ? »
 
 Oui, dans le laboratoire : l'alerte normalisée part vers NVIDIA NIM ou
-OpenRouter (`agent/llm.py`), avec le `full_log` et la description tronqués à 512
-caractères et les autres champs textuels à 128 (`agent/loop.py`). Les données
-sont celles du laboratoire, sans information réelle. En production, il faudrait
+OpenRouter (`agent/llm.py`). Le `full_log` et la description sont tronqués
+après 512 caractères. Les identifiants d'alerte, de règle et d'agent, ainsi
+que le nom de l'agent, sont tronqués après 128 caractères (`agent/loop.py`). Les
+données proviennent du laboratoire. En production, il faudrait
 un point d'accès dédié ou auto-hébergé, par exemple avec vLLM, ce que le rapport
-cite dans les perspectives. Le rapport ne traite pas encore explicitement cette
-question de confidentialité : c'est une limite à mentionner.
+cite dans les perspectives. Le chapitre Limites indique que la confidentialité
+des journaux reste à traiter avant un déploiement sur un SOC réel.
 
 ### « Votre système déployé, c'est l'hybride que vous recommandez ? »
 
-Pas entièrement. L'hybride est défini dans `eval/hybrid.py` pour l'évaluation ; le
-backend envoie à l'agent toute alerte reçue, hors doublons (`backend/dedup.py`). Dans le laboratoire, le seuil du
-webhook (niveau 5, `lab/wazuh/ossec.conf`) joue déjà le rôle du bas de
+L'hybride est défini dans `eval/hybrid.py` pour l'évaluation. Le backend envoie
+à l'agent toute alerte reçue, hors doublons (`backend/dedup.py`). Dans le
+laboratoire, le seuil du webhook (niveau 5, `lab/wazuh/ossec.conf`) joue le rôle du bas de
 l'hybride. Le blocage automatique par les règles au niveau 12 n'est pas branché,
 et ne doit pas l'être sans visa puisque tout blocage passe par l'approbation. Le
 jeu ne contient d'ailleurs aucune alerte de niveau 12 ou plus.

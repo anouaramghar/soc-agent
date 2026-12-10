@@ -11,7 +11,8 @@ doivent être lus avec les limites suivantes.
 dont 10 ambiguës et 10 injectées. Dans ces deux groupes, une seule alerte
 vaut 10 points de pourcentage, et la variabilité observée entre deux
 passages d'un même système est d'une à deux alertes. Les différences de
-cet ordre entre deux systèmes ne sont pas significatives. Chaque alerte
+cet ordre entre deux systèmes sont comparables à la variabilité observée.
+Chaque alerte
 reprend une vraie alerte capturée dans le laboratoire, dont seuls l'adresse,
 l'utilisateur ou la charge ont été modifiés, et la réponse attendue a été
 annotée par l'équipe : elle reflète notre jugement.
@@ -43,13 +44,13 @@ de la variabilité, pas un intervalle de confiance. Les résultats valent
 pour ces trois modèles, à cette date ; un autre modèle ou une nouvelle
 version demande une nouvelle mesure.
 
-\paragraph{Des journaux envoyés à un fournisseur externe.} Les mesures et
-l'essai de bout en bout utilisent des points d'accès hébergés (NVIDIA NIM,
-ou OpenRouter selon \path{SOC_LLM_PROVIDER}). L'alerte normalisée leur est
-transmise, avec le \texttt{full\_log} et la description tronqués à
-512~caractères (\path{agent/llm.py}, \path{agent/loop.py}). Les données du
-laboratoire ne contiennent aucune information réelle, mais la
-confidentialité des journaux d'un SOC réel n'a pas été traitée.
+\paragraph{Des journaux envoyés à un fournisseur externe.} Les mesures
+utilisent NVIDIA NIM. Le laboratoire peut utiliser NVIDIA NIM ou OpenRouter
+selon \path{SOC_LLM_PROVIDER}. Le fournisseur reçoit l'alerte normalisée,
+dont le journal brut et la description sont tronqués après 512~caractères
+(\path{agent/llm.py}, \path{agent/loop.py}). Les données proviennent du
+laboratoire. La confidentialité des journaux reste à traiter avant un
+déploiement sur un SOC réel.
 
 \paragraph{Un coût seulement estimé.} Le point d'accès d'essai étant
 gratuit, aucun coût réel n'a été payé. Le nombre de jetons par alerte
