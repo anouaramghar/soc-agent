@@ -371,3 +371,48 @@ def test_fallback_can_be_disabled(tmp_path):
     health = checker(tmp_path, lab, transport=httpx.MockTransport(refuse), docker_fallback=False)
     assert health.run(skip_chain=True) == 1
     assert health.results[1][2].startswith("ConnectError")
+
+
+@pytest.mark.parametrize(
+    ("path", "index", "name"),
+    [
+        ("/security/user/authenticate", 1, "API Wazuh"),
+        ("/agents", 2, "Agent target"),
+        ("/active-response", 7, "Blocage iptables"),
+    ],
+)
+def test_unexpected_wazuh_reply_gives_a_failed_line(tmp_path, capsys, path, index, name):
+    """Review bug: a 200 {"error": 0} without "data" raised KeyError instead of a ❌ line."""
+    lab = FakeLab()
+    real = wazuh(lab)
+
+    def handler(request):
+        if request.url.path == path:
+            return httpx.Response(200, json={"error": 0})
+        return real.handle_request(request)
+
+    health = checker(tmp_path, lab, transport=httpx.MockTransport(handler))
+    assert health.run() == 1
+    step, ok, message = health.results[index]
+    assert (step, ok) == (name, False)
+    assert message.startswith("réponse inattendue de l'API Wazuh")
+    assert "KeyError: 'data'" in message
+    assert message.endswith("voir lab/DEFENCE_CHECKLIST.md")
+    out = capsys.readouterr().out
+    assert f"❌ {name} : réponse inattendue" in out
+    assert "Traceback" not in out
+
+
+def test_non_json_verdict_output_gives_a_failed_line(tmp_path):
+    lab = FakeLab()
+
+    def runner(cmd, **kwargs):
+        if cmd[1:4] == ["exec", "api", "python"]:
+            return done("Traceback (most recent call last): sqlite3.OperationalError")
+        return lab(cmd, **kwargs)
+
+    health = checker(tmp_path, runner, transport=wazuh(lab))
+    assert health.run() == 1
+    step, ok, message = health.results[6]
+    assert (step, ok) == ("Verdict de l'agent", False)
+    assert message.startswith("réponse inattendue de la base de l'api (JSONDecodeError")

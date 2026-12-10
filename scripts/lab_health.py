@@ -46,6 +46,15 @@ BLOCK_SECONDS = 60
 # Tautology from attacks/run_sqli.sh: Wazuh rule 31164 (level 6, sent to the api).
 SQLI_PATH = "/search?q=1%27%20OR%20%271%27=%271"
 OK, KO = "✅", "❌"
+CHECKLIST = "lab/DEFENCE_CHECKLIST.md"
+# Who answered each step, for "réponse inattendue de …" when a reply has the wrong shape.
+SOURCES = {
+    "API Wazuh": "l'API Wazuh",
+    "Agent target": "l'API Wazuh",
+    "Blocage iptables": "l'API Wazuh ou d'iptables",
+    "Alerte Wazuh": "wazuh-manager (alerts.json)",
+    "Verdict de l'agent": "la base de l'api",
+}
 
 # Runs inside the api container (read-only), like scripts/red_team_check.py.
 READ_VERDICT = """
@@ -209,6 +218,16 @@ class HealthCheck:
             return self.report(name, False, str(error))
         except (OSError, subprocess.SubprocessError, httpx.HTTPError) as error:
             return self.report(name, False, f"{type(error).__name__}: {error}")
+        except (KeyError, TypeError, ValueError) as error:
+            # A 200 reply with another shape (e.g. {"error": 0} without "data", or
+            # output that is not JSON) must give a ❌ line, not a traceback.
+            source = SOURCES.get(name, "la commande")
+            return self.report(
+                name,
+                False,
+                f"réponse inattendue de {source} ({type(error).__name__}: {error}) : "
+                f"voir {CHECKLIST}",
+            )
 
     def skip(self, names: list[str], reason: str) -> None:
         for name in names:
