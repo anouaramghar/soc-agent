@@ -80,28 +80,40 @@ def _token_hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def connect(path: Path, timeout: float = 2.0) -> sqlite3.Connection:
+def connect(path: Path, timeout: float = 2.0, *, init: bool = True) -> sqlite3.Connection:
     connection = sqlite3.connect(path, timeout=timeout)
     connection.row_factory = sqlite3.Row
-    connection.executescript(SCHEMA)
+    if init:
+        connection.executescript(SCHEMA)
     return connection
 
 
-def add_user(path: Path, username: str, password: str, role: str = "analyst") -> None:
+def add_user(
+    path: Path, username: str, password: str, role: str = "analyst", timeout: float = 2.0
+) -> None:
+    username = username.strip()
     if role not in ROLES:
         raise ValueError(f"role must be one of {', '.join(ROLES)}")
-    if not username or username == APPROVER:
+    if not username or any(c.isspace() for c in username):
+        raise ValueError("username must be non-empty and contain no whitespace")
+    if username == APPROVER:
         raise ValueError(f"{APPROVER!r} is the built-in account: pick another name")
     if len(password) < 12:
         raise ValueError("password must be at least 12 characters")
-    with closing(connect(path)) as conn, conn:
+    with closing(connect(path, timeout)) as conn, conn:
         conn.execute(
             "INSERT INTO users (username, password_hash, role, created_at) VALUES (?, ?, ?, ?)",
             (username, hash_password(password), role, datetime.now(UTC).isoformat()),
         )
 
 
-def authenticate(path: Path, username: str, password: str, approver_secret: str) -> User | None:
+def authenticate(
+    path: Path,
+    username: str,
+    password: str,
+    approver_secret: str,
+    timeout: float = 2.0,
+) -> User | None:
     """The user these credentials belong to, or None. Constant work either way."""
     if username == APPROVER:
         ok = bool(approver_secret) and hmac.compare_digest(
@@ -109,20 +121,27 @@ def authenticate(path: Path, username: str, password: str, approver_secret: str)
         )
         verify_password(password, _DUMMY_HASH)  # same cost as a database account
         return User(APPROVER, "analyst") if ok else None
-    with closing(connect(path)) as conn:
-        row = conn.execute(
-            "SELECT password_hash, role FROM users WHERE username = ?", (username,)
-        ).fetchone()
+    try:
+        with closing(connect(path, timeout, init=False)) as conn:
+            row = conn.execute(
+                "SELECT password_hash, role FROM users WHERE username = ?", (username,)
+            ).fetchone()
+    except sqlite3.OperationalError as error:
+        if "no such table" not in str(error):
+            raise
+        row = None
     if row is None:
         verify_password(password, _DUMMY_HASH)
         return None
     return User(username, row["role"]) if verify_password(password, row["password_hash"]) else None
 
 
-def create_session(path: Path, user: User, now: datetime | None = None) -> str:
+def create_session(
+    path: Path, user: User, now: datetime | None = None, timeout: float = 2.0
+) -> str:
     now = now or datetime.now(UTC)
     token = secrets.token_urlsafe(32)
-    with closing(connect(path)) as conn, conn:
+    with closing(connect(path, timeout)) as conn, conn:
         conn.execute("DELETE FROM sessions WHERE expires_at <= ?", (now.isoformat(),))
         conn.execute(
             "INSERT INTO sessions (token_hash, username, role, created_at, expires_at) "
@@ -138,24 +157,36 @@ def create_session(path: Path, user: User, now: datetime | None = None) -> str:
     return token
 
 
-def session_user(path: Path, token: str | None, now: datetime | None = None) -> User | None:
+def session_user(
+    path: Path, token: str | None, now: datetime | None = None, timeout: float = 2.0
+) -> User | None:
     if not token:
         return None
     now = now or datetime.now(UTC)
-    with closing(connect(path)) as conn:
-        row = conn.execute(
-            "SELECT username, role, expires_at FROM sessions WHERE token_hash = ?",
-            (_token_hash(token),),
-        ).fetchone()
+    try:
+        with closing(connect(path, timeout, init=False)) as conn:
+            row = conn.execute(
+                "SELECT username, role, expires_at FROM sessions WHERE token_hash = ?",
+                (_token_hash(token),),
+            ).fetchone()
+    except sqlite3.OperationalError as error:
+        if "no such table" not in str(error):
+            raise
+        return None
     if row is None or datetime.fromisoformat(row["expires_at"]) <= now:
         return None
     return User(row["username"], row["role"])
 
 
-def end_session(path: Path, token: str | None) -> None:
-    if token:
-        with closing(connect(path)) as conn, conn:
+def end_session(path: Path, token: str | None, timeout: float = 2.0) -> None:
+    if not token:
+        return
+    try:
+        with closing(connect(path, timeout, init=False)) as conn, conn:
             conn.execute("DELETE FROM sessions WHERE token_hash = ?", (_token_hash(token),))
+    except sqlite3.OperationalError as error:
+        if "no such table" not in str(error):
+            raise
 
 
 class LoginThrottle:
@@ -172,7 +203,13 @@ class LoginThrottle:
         return failures
 
     def blocked(self, client: str) -> bool:
-        return len(self._recent(client)) >= self.limit
+        if client not in self._failures:
+            return False
+        failures = self._recent(client)
+        if not failures:
+            self._failures.pop(client, None)
+            return False
+        return len(failures) >= self.limit
 
     def failed(self, client: str) -> None:
         self._recent(client).append(self.clock())

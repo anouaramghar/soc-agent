@@ -91,7 +91,7 @@
         {% if d.timeline %}
         <ol class="hours" aria-label="Alertes par heure">
           {% for h in range(24) %}
-          {% set in_hour = d.timeline|selectattr('x', 'ge', h * 30)|selectattr('x', 'lt', (h + 1) * 30)|list %}
+          {% set in_hour = d.timeline|selectattr('hour', 'equalto', h)|list %}
           {% set n = in_hour|length %}
           <li class="{{ 'c3' if n >= 6 else ('c2' if n >= 3 else ('c1' if n else '')) }}{{ ' attack' if in_hour|selectattr('attack')|list }}" title="Il y a {{ 24 - h }} h : {{ n }} alerte{{ 's' if n != 1 }}">{{ n or '' }}</li>
           {% endfor %}
@@ -109,7 +109,7 @@
           <text x="{{ tx }}" y="180" text-anchor="{{ 'end' if h == 0 else ('start' if h == d.hours else 'middle') }}" font-size="8" fill="#5c6785">{{ 'maintenant' if h == 0 else '−' ~ h ~ ' h' }}</text>
           {% endfor %}
           {% for dot in d.timeline|sort(attribute='level') %}
-          <a href="/alerts/{{ dot.id }}">
+          <a href="{{ url_for('alert_detail', alert_id=dot.id|urlencode).path }}">
             <circle cx="{{ dot.x }}" cy="{{ dot.y }}" r="{{ dot.r }}" fill="{{ '#c92a2a' if dot.attack else '#3b5bdb' }}" stroke="#fff" stroke-width="1.5"><title>Niveau {{ dot.level }}{{ ' · attaque' if dot.attack }}{{ ' · journal suspect' if dot.flagged }}</title></circle>
             {% if dot.flagged %}<circle cx="{{ dot.x }}" cy="{{ dot.y }}" r="{{ dot.r + 3.5 }}" fill="none" stroke="#c92a2a" stroke-width="1.5"></circle>{% endif %}
           </a>

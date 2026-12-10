@@ -37,7 +37,7 @@ investigation by ~26 s. Reject that card too.
 | 2 | Wazuh alerts | `sudo docker exec wazuh-manager tail -f /var/ossec/logs/alerts/alerts.json \| grep 172.30.0.66` | rules 31106 and 31164 | +1.4 s |
 | 3 | Webhook | `sudo docker logs -f api` | `queued alert … (rule 31164 from 172.30.0.66)`, then `investigated alert …: true_positive block target 172.30.0.66 in …s` | +2.9 s |
 | 4 | Card | refresh http://localhost:8000/approval | 1 card "Bloquer 172.30.0.66 pendant 5 minutes"; the second alert appears inside it under "Autres alertes pour cette cible" | +26 s card, +~55 s both alerts (2026-12-09) |
-| 5 | Approve | click **Approuver** on the card | "Dossier n° N approuvé. Wazuh a appliqué le blocage de 172.30.0.66." | — |
+| 5 | Approve | click **Approuver** on the card | "Dossier SOC-000N approuvé. Wazuh a appliqué le blocage de 172.30.0.66." | — |
 | 6 | Block | `sudo docker exec target iptables -S \| grep 172.30.0.66` | `-A INPUT -s 172.30.0.66/32 -j DROP` | 2 s after click |
 | 7 | Attacker cut off | `sudo docker exec attacker curl -m 5 http://172.30.0.20/` | times out (exit 28) | — |
 | 8 | User unaffected | `sudo docker exec user curl -s -o /dev/null -w '%{http_code}\n' http://172.30.0.20/` | `200` | — |

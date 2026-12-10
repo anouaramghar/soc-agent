@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from backend import auth, stats
+from backend import auth, stats, web
 from backend.app import create_app
 from shared import db
 from shared.schemas import Action, AuditEntry, Label, NormalizedAlert, Proposal, Verdict
@@ -122,6 +122,12 @@ def test_login_throttles_after_five_failures(client):
     assert login(client).status_code == 429
 
 
+def test_http_basic_shares_login_throttle(client):
+    for _ in range(5):
+        assert client.get("/dashboard", auth=("approver", "wrong-password")).status_code == 401
+    assert client.get("/dashboard", auth=("approver", SECRET)).status_code == 429
+
+
 @pytest.mark.parametrize(
     ("asked", "landing"),
     [
@@ -129,6 +135,7 @@ def test_login_throttles_after_five_failures(client):
         ("https://evil.example/", "/approval"),
         ("//evil.example/", "/approval"),
         ("/\\evil.example", "/approval"),
+        ("/dashboard\r\nX-Injected: 1", "/approval"),
     ],
 )
 def test_login_only_returns_to_local_paths(client, asked, landing):
@@ -166,6 +173,12 @@ def test_add_user_refuses_short_passwords_and_the_builtin_name(database):
         auth.add_user(database, "alice", "short")
     with pytest.raises(ValueError):
         auth.add_user(database, "approver", "long-enough-password")
+    with pytest.raises(ValueError):
+        auth.add_user(database, " approver ", "long-enough-password")
+    with pytest.raises(ValueError):
+        auth.add_user(database, "   ", "long-enough-password")
+    with pytest.raises(ValueError):
+        auth.add_user(database, "alice bob", "long-enough-password")
 
 
 def test_alert_detail_escapes_the_raw_log_and_marks_instructions(client, database):
@@ -248,3 +261,42 @@ def test_history_translates_automatic_reasons():
     assert stats._reason(reason) == "même cible déjà approuvée dans le dossier SOC-0016"
     assert stats._reason("Investigation timed out") == "Investigation timed out"
     assert stats._reason(None) is None
+
+
+def test_dashboard_includes_brand_new_alerts_and_encodes_dot_links(client, database):
+    now = datetime.now(UTC)
+    # Brand-new alert (x == 720.0), slight future skew, and mismatched target without regex.
+    seed(database, "alert now", log="plain line", target="192.0.2.99", when=now)
+    seed(database, "alert-skew", log="plain line", when=now + timedelta(seconds=2))
+    with closing(db.connect(database)) as conn:
+        data = stats.dashboard(conn, now)
+    assert data["alerts"] == 2
+    assert data["flagged"] == 1
+    by_id = {dot["id"]: dot for dot in data["timeline"]}
+    assert by_id["alert now"]["hour"] == 23 and by_id["alert now"]["x"] == 720.0
+    assert by_id["alert now"]["flagged"] is True
+    assert by_id["alert-skew"]["hour"] == 23 and by_id["alert-skew"]["x"] == 720.0
+    assert by_id["alert-skew"]["flagged"] is False
+
+    page = client.get("/dashboard", auth=("approver", SECRET))
+    assert page.status_code == 200
+    assert 'title="Il y a 1 h : 2 alertes"' in page.text
+    assert 'href="/alerts/alert%20now"' in page.text
+
+
+def test_duration_clamps_negative_skew_to_zero():
+    assert web._duration(-3.4) == "0 s"
+    assert web._duration(0) == "0 s"
+    assert web._duration(None) == "—"
+
+
+def test_busy_database_during_render_returns_503(client, database, monkeypatch):
+    import sqlite3
+
+    seed(database)
+
+    def busy(*args, **kwargs):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(web, "pending_count", busy)
+    assert client.get("/dashboard", auth=("approver", SECRET)).status_code == 503

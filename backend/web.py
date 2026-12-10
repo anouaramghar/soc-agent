@@ -52,7 +52,7 @@ def mitre_links() -> dict[str, str]:
 def _duration(seconds: float | None) -> str:
     if seconds is None:
         return "—"
-    seconds = int(round(seconds))
+    seconds = max(0, int(round(seconds)))
     if seconds < 60:
         return f"{seconds} s"
     minutes, seconds = divmod(seconds, 60)
@@ -92,9 +92,24 @@ class LoginRequired(Exception):
 
 def safe_next(value: str | None) -> str:
     """A same-site path to return to after login; anything else goes to the queue."""
-    if value and value.startswith("/") and not value.startswith("//") and "\\" not in value:
+    if (
+        value
+        and value.startswith("/")
+        and not value.startswith("//")
+        and "\\" not in value
+        and all(ord(c) >= 0x20 and ord(c) != 0x7F for c in value)
+    ):
         return value
     return "/approval"
+
+
+async def _run_db(func, *args, **kwargs):
+    try:
+        return await asyncio.to_thread(func, *args, **kwargs)
+    except sqlite3.OperationalError as error:
+        if "locked" not in str(error) and "busy" not in str(error):
+            raise
+        raise HTTPException(503, "Base de données occupée, réessayer.") from None
 
 
 class WebAuth:
@@ -111,8 +126,13 @@ class WebAuth:
     def enabled(self) -> bool:
         if self.approver_secret:
             return True
-        with closing(auth.connect(self.path, self.timeout)) as conn:
-            return conn.execute("SELECT 1 FROM users LIMIT 1").fetchone() is not None
+        try:
+            with closing(auth.connect(self.path, self.timeout, init=False)) as conn:
+                return conn.execute("SELECT 1 FROM users LIMIT 1").fetchone() is not None
+        except sqlite3.OperationalError as error:
+            if "no such table" not in str(error):
+                raise
+            return False
 
     def sign(self, *parts: object) -> str:
         message = ":".join(str(p) for p in parts).encode()
@@ -124,29 +144,35 @@ class WebAuth:
 
     async def current(self, request: Request) -> auth.User | None:
         token = request.cookies.get(auth.SESSION_COOKIE)
-        user = await asyncio.to_thread(auth.session_user, self.path, token)
+        user = await _run_db(auth.session_user, self.path, token, timeout=self.timeout)
         if user is not None:
             return user
         credentials: HTTPBasicCredentials | None = await self._basic(request)
         if credentials is None:
             return None
-        user = await asyncio.to_thread(
+        client = request.client.host if request.client else "?"
+        if self.throttle.blocked(client):
+            raise HTTPException(429, "Trop de tentatives. Réessayer dans quelques minutes.")
+        user = await _run_db(
             auth.authenticate,
             self.path,
             credentials.username,
             credentials.password,
             self.approver_secret,
+            timeout=self.timeout,
         )
         if user is None:
+            self.throttle.failed(client)
             raise HTTPException(
                 401,
                 "Identifiants refusés.",
                 headers={"WWW-Authenticate": 'Basic realm="Agent SOC IA"'},
             )
+        self.throttle.succeeded(client)
         return user
 
     async def require(self, request: Request) -> auth.User:
-        if not await asyncio.to_thread(self.enabled):
+        if not await _run_db(self.enabled):
             raise HTTPException(
                 503, "Connexion désactivée : définir SOC_APPROVER_TOKEN ou créer un compte."
             )
@@ -190,9 +216,11 @@ async def render(
     user: auth.User | None,
     status: int = 200,
     active: str = "",
+    pending: int | None = None,
 ) -> HTMLResponse:
     nonce = secrets.token_urlsafe(24)
-    pending = await asyncio.to_thread(pending_count, web.path, web.timeout) if user else 0
+    if pending is None:
+        pending = await _run_db(pending_count, web.path, web.timeout) if user else 0
     return TEMPLATES.TemplateResponse(
         request,
         template,
@@ -221,12 +249,7 @@ def create_web_router(web: WebAuth) -> APIRouter:
     User = Annotated[auth.User, Depends(web.require)]
 
     async def read(query, *args, **kwargs):
-        try:
-            return await asyncio.to_thread(_read, path, timeout, query, *args, **kwargs)
-        except sqlite3.OperationalError as error:
-            if "locked" not in str(error) and "busy" not in str(error):
-                raise
-            raise HTTPException(503, "Base de données occupée, réessayer.") from None
+        return await _run_db(_read, path, timeout, query, *args, **kwargs)
 
     @router.get("/", include_in_schema=False)
     async def home():
@@ -271,7 +294,7 @@ def create_web_router(web: WebAuth) -> APIRouter:
             return await login_page(
                 request, 403, "Le formulaire a expiré. Recommencer la connexion.", next
             )
-        if not await asyncio.to_thread(web.enabled):
+        if not await _run_db(web.enabled):
             return await login_page(
                 request,
                 503,
@@ -283,14 +306,19 @@ def create_web_router(web: WebAuth) -> APIRouter:
             return await login_page(
                 request, 429, "Trop de tentatives. Réessayer dans quelques minutes.", next
             )
-        user = await asyncio.to_thread(
-            auth.authenticate, path, username.strip(), password, web.approver_secret
+        user = await _run_db(
+            auth.authenticate,
+            path,
+            username.strip(),
+            password,
+            web.approver_secret,
+            timeout=timeout,
         )
         if user is None:
             web.throttle.failed(client)
             return await login_page(request, 401, "Identifiant ou mot de passe incorrect.", next)
         web.throttle.succeeded(client)
-        token = await asyncio.to_thread(auth.create_session, path, user)
+        token = await _run_db(auth.create_session, path, user, timeout=timeout)
         response = RedirectResponse(safe_next(next), status_code=303)
         response.set_cookie(
             auth.SESSION_COOKIE,
@@ -308,7 +336,9 @@ def create_web_router(web: WebAuth) -> APIRouter:
     async def logout(request: Request, csrf_token: Annotated[str, Form()] = ""):
         if not hmac.compare_digest(csrf_token.encode(), web.logout_token(request).encode()):
             raise HTTPException(403, "Jeton de déconnexion invalide. Recharger la page.")
-        await asyncio.to_thread(auth.end_session, path, request.cookies.get(auth.SESSION_COOKIE))
+        await _run_db(
+            auth.end_session, path, request.cookies.get(auth.SESSION_COOKIE), timeout=timeout
+        )
         response = RedirectResponse("/login", status_code=303)
         response.delete_cookie(auth.SESSION_COOKIE, path="/")
         return response

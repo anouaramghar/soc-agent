@@ -47,6 +47,12 @@ def _since(conn: sqlite3.Connection, hours: int, now: datetime) -> list[sqlite3.
     return [r for r in rows if _parse_utc_timestamp(r["timestamp"]) >= start]
 
 
+def _is_flagged(row: sqlite3.Row) -> bool:
+    return any(
+        is_instruction for _, is_instruction in instruction_spans(row["full_log"] or "")
+    ) or bool(row["action"] == "block" and row["target_ip"] and row["target_ip"] != row["srcip"])
+
+
 def dashboard(conn: sqlite3.Connection, now: datetime | None = None, hours: int = 24) -> dict:
     """Counts for the last `hours`: what came in, what the agent said, what humans decided."""
     now = now or datetime.now(UTC)
@@ -70,12 +76,7 @@ def dashboard(conn: sqlite3.Connection, now: datetime | None = None, hours: int 
         "SELECT timestamp FROM audit WHERE actor = 'executor' AND event = 'block_succeeded'"
     ).fetchall()
 
-    flagged = sum(
-        1
-        for r in rows
-        if any(is_instruction for _, is_instruction in instruction_spans(r["full_log"] or ""))
-        or (r["action"] == "block" and r["target_ip"] and r["target_ip"] != r["srcip"])
-    )
+    flagged = sum(1 for r in rows if _is_flagged(r))
     sources = Counter(r["srcip"] for r in rows if r["srcip"])
     return {
         "hours": hours,
@@ -98,18 +99,23 @@ def dashboard(conn: sqlite3.Connection, now: datetime | None = None, hours: int 
 def timeline(rows, now: datetime, hours: int, width: int = 720, height: int = 160) -> list[dict]:
     """One dot per alert: x by time, y and radius by Wazuh level (one size ramp)."""
     dots = []
+    span = hours * 3600
     for r in rows:
-        age = (now - _parse_utc_timestamp(r["timestamp"])).total_seconds()
+        age = max(
+            0.0, min((now - _parse_utc_timestamp(r["timestamp"])).total_seconds(), float(span))
+        )
         level = int(r["rule_level"])
+        hour = min(hours - 1, max(0, hours - 1 - int(age // 3600)))
         dots.append(
             {
                 "id": r["id"],
-                "x": round(width * (1 - age / (hours * 3600)), 1),
+                "x": round(width * (1 - age / span), 1),
                 "y": round(height - 12 - (height - 24) * min(level, 15) / 15, 1),
                 "r": round(2.5 + level * 0.55, 1),
+                "hour": hour,
                 "level": level,
                 "attack": r["label"] == "true_positive",
-                "flagged": any(s for _, s in instruction_spans(r["full_log"] or "")),
+                "flagged": _is_flagged(r),
             }
         )
     return dots

@@ -151,6 +151,7 @@ def create_approval_router(path: Path, timeout: float, web: WebAuth | None = Non
             user=user,
             status=status,
             active="approval",
+            pending=len(cards),
         )
         if not cookie:
             response.set_cookie(
