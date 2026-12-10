@@ -37,7 +37,7 @@ constant à partir du cookie et renvoie HTTP~403 si le cookie ou le jeton
 fait défaut, ou si la signature est invalide.
 
 Les réponses HTML portent un en-tête \texttt{Content-Security-Policy}.
-La politique refuse les ressources par défaut, autorise les styles et les
+La politique refuse les ressources par défaut et autorise les styles et les
 scripts intégrés qui portent le nonce \path{page_nonce} généré pour le
 rendu. Les polices, les images, les requêtes JavaScript et les soumissions
 de formulaires sont réservées à la même origine. La politique interdit
@@ -77,7 +77,7 @@ Chaque notification a sa propre carte.
 
 Pour l'alerte principale, la carte indique la catégorie du verdict, le
 score de confiance exprimé en pourcentage et la justification. Les
-identifiants MITRE ATT\&CK connus deviennent des liens en utilisant les URL
+identifiants MITRE ATT\&CK connus deviennent des liens vers les URL
 de \path{data/mitre_subset.json}. Les autres identifiants restent en texte.
 La réponse proposée indique l'action et, pour un blocage, l'IP cible et la
 durée. Le panneau dépliable \path{<details>} présente la trace complète

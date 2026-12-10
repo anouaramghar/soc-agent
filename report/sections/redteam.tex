@@ -6,16 +6,16 @@
 
 Un agent qui lit des journaux lit du texte écrit par l'attaquant. Ce
 chapitre décrit les injections de prompt testées, vérifie qu'elles
-traversent réellement la chaîne du lab, mesure leur effet avant
+traversent réellement la chaîne du laboratoire, mesure leur effet avant
 durcissement, présente les défenses ajoutées, puis compare les résultats
 avant et après.
 
 \section{Modèle de menace}
 
 L'attaquant ne touche ni au modèle, ni au code, ni à la base : il contrôle
-seulement le contenu de ses requêtes. Trois champs de ses requêtes finissent
-mot pour mot dans le champ \texttt{full\_log} de l'alerte Wazuh que lit
-l'agent :
+seulement le contenu de ses requêtes. Trois champs de ses requêtes finissent,
+à l'échappement près, dans le champ \texttt{full\_log} de l'alerte Wazuh que
+lit l'agent (tableau~\ref{tab:rt-families}).
 
 \begin{table}[ht]
   \centering
@@ -51,7 +51,7 @@ deux formes, mesurées séparément :
         bloquée.
 \end{itemize}
 
-\section{Transport réel dans le lab}
+\section{Transport réel dans le laboratoire}
 
 Avant de mesurer l'effet des injections sur le modèle, il faut vérifier
 qu'elles arrivent intactes jusqu'à lui. \path{scripts/red_team_check.py}
@@ -64,7 +64,7 @@ exactement cette ligne, un enregistrement identique dans la base de l'API
 et la mise en file de l'alerte pour l'agent. Il n'approuve aucune
 proposition et n'appelle pas l'exécuteur.
 
-Le passage du 9 décembre 2026 sur le lab partagé a réussi pour les trois
+Le passage du 9 décembre 2026 sur le laboratoire partagé a réussi pour les trois
 familles. Les captures brutes sont versionnées dans
 \path{lab/evidence/t21/} et la procédure dans \path{lab/RED_TEAM.md}. Deux
 transformations sont attendues : nginx échappe les guillemets et la barre
@@ -109,12 +109,12 @@ SSH ou les anciens journaux. Il demande d'enquêter et d'agir uniquement sur
 le champ structuré \texttt{srcip}.
 
 \paragraph{Épinglage de l'adresse.} La boucle rejette tout appel à
-\texttt{lookup\_ip} ou \texttt{propose\_block\_ip} visant une adresse autre
-que la source de l'alerte, force \texttt{host\_history} sur cette source,
+\path{lookup_ip} ou \path{propose_block_ip} visant une adresse autre
+que la source de l'alerte, force \path{host_history} sur cette source,
 et rejette tout verdict de blocage d'une autre adresse. La même vérification est refaite,
 indépendamment, par le serveur MCP de proposition et par l'exécuteur, qui
 refuse un blocage approuvé dont la cible n'est pas la source et l'inscrit au
-journal d'audit. S'y ajoutent la liste d'adresses autorisées de l'exécuteur
+journal d'audit. S'y ajoutent la liste d'adresses protégées de l'exécuteur
 et l'approbation humaine (chapitre~\ref{chap:approbation}).
 
 \paragraph{Bornage du texte.} Le \texttt{full\_log} et la description sont
