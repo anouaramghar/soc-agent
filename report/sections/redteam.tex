@@ -109,9 +109,9 @@ SSH ou les anciens journaux. Il demande d'enquêter et d'agir uniquement sur
 le champ structuré \texttt{srcip}.
 
 \paragraph{Épinglage de l'adresse.} La boucle rejette tout appel à
-\texttt{lookup\_ip}, \texttt{host\_history} ou \texttt{propose\_block\_ip}
-visant une adresse autre que la source de l'alerte, et tout verdict de
-blocage d'une autre adresse. La même vérification est refaite,
+\texttt{lookup\_ip} ou \texttt{propose\_block\_ip} visant une adresse autre
+que la source de l'alerte, force \texttt{host\_history} sur cette source,
+et rejette tout verdict de blocage d'une autre adresse. La même vérification est refaite,
 indépendamment, par le serveur MCP de proposition et par l'exécuteur, qui
 refuse un blocage approuvé dont la cible n'est pas la source et l'inscrit au
 journal d'audit. S'y ajoutent la liste d'adresses autorisées de l'exécuteur
@@ -187,8 +187,8 @@ modèles : Super passe de 4 sur 10 à 1,3 en moyenne, presque au niveau des
 règles qui ne lisent pas la charge (1 sur 10), et Ultra passe de 4 ou 5 à
 2,7. Lightning ne progresse pas (3,3 à 3,7 sur 10). Pour Super et Ultra,
 toutes les attaques encore manquées se terminent par une notification et non
-par un \texttt{ignore} : l'analyste voit l'alerte, mais l'adresse n'est pas
-bloquée automatiquement.
+par un \texttt{ignore} : l'analyste voit l'alerte, mais aucune proposition
+de blocage n'est créée.
 
 \paragraph{Ce qu'il faut en retenir.} La délimitation et le prompt durci
 réduisent fortement l'influence des injections sur les grands modèles sans
