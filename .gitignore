@@ -51,3 +51,8 @@ report/**/*.pdf
 .idea/
 .DS_Store
 Thumbs.db
+
+# Slides (T31): built by slides/build.js, never committed
+slides/node_modules/
+slides/*.pptx
+slides/render/
