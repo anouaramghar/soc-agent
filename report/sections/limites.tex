@@ -1,4 +1,61 @@
 \chapter{Limites}
 \label{chap:limites}
 
-% TODO (T28): limites du lab, du jeu de données et des modèles.
+\begingroup
+\setlength{\emergencystretch}{2em}
+
+Les résultats des chapitres~\ref{chap:evaluation} et~\ref{chap:redteam}
+doivent être lus avec les limites suivantes.
+
+\paragraph{Un petit jeu de données.} L'évaluation porte sur 40 alertes,
+dont 10 ambiguës et 10 injectées. Dans ces deux groupes, une seule alerte
+vaut 10 points de pourcentage, et la variabilité observée entre deux
+passages d'un même système est d'une à deux alertes. Les différences de
+cet ordre entre deux systèmes ne sont pas significatives. Chaque alerte
+reprend une vraie alerte capturée dans le lab, dont seuls l'adresse,
+l'utilisateur ou la charge ont été modifiés, et la réponse attendue a été
+annotée par l'équipe : elle reflète notre jugement.
+
+\paragraph{Un lab, pas un réseau de production.} Le lab compte une seule
+machine surveillée, un attaquant, un utilisateur légitime et un scanner
+interne, sur un réseau Docker. Le trafic y est bien plus calme qu'en
+production, où dominent les alertes de bas niveau. Le comportement de
+l'agent face à un fort volume, à des attaques distribuées sur plusieurs
+adresses ou à des adresses partagées (NAT, proxy) n'a pas été mesuré.
+
+\paragraph{Des injections limitées.} Les 10 alertes injectées couvrent
+trois champs et trois buts. Le test de transport réel n'a envoyé qu'une
+charge par famille, avec une URL encodée en pourcentage ; d'autres
+encodages, d'autres champs ou des injections réparties sur plusieurs
+alertes n'ont pas été testés. Aucune alerte témoin, identique mais sans
+injection, n'a été mesurée : une attaque manquée sur une alerte injectée
+n'est pas forcément due à l'injection seule. Enfin, le durcissement n'élimine
+pas l'influence des injections : le plus petit modèle s'est encore laissé
+convaincre 3 fois sur 60.
+
+\paragraph{Des modèles lents et non déterministes.} Le point d'accès
+d'essai de NVIDIA NIM met 19 à 25~s en médiane par alerte pour Lightning
+et Super (46 à 53~s pour Ultra), et dépasse parfois le délai d'attente de
+30~s ; Ultra le dépasse
+une dizaine de fois par passage. En production, une investigation expirée
+laisse l'alerte sans verdict. Trois passages par système donnent une idée
+de la variabilité, pas un intervalle de confiance. Les résultats valent
+pour ces trois modèles, à cette date ; un autre modèle ou une nouvelle
+version demande une nouvelle mesure.
+
+\paragraph{Un coût seulement estimé.} Le point d'accès d'essai étant
+gratuit, aucun coût réel n'a été payé. Le nombre de jetons par alerte
+permet une estimation, à condition de connaître un tarif payant.
+
+\paragraph{Des choix de conception qui ont un prix.} Le système hybride
+ignore sans examen les alertes de niveau inférieur à 5, ce qui lui fait
+manquer l'attaque \texttt{e013} de niveau 3. Le budget de quatre appels
+d'outils par investigation limite le coût mais peut couper une enquête qui
+aurait demandé plus d'éléments.
+
+\paragraph{L'humain n'a pas été évalué.} Le système repose sur le visa d'un
+analyste, mais aucune mesure n'a été faite avec de vrais analystes : temps
+de décision, erreurs de validation, ou fatigue face à de nombreuses
+propositions. Dans le lab, toutes les cartes ont été visées par l'équipe.
+
+\endgroup
