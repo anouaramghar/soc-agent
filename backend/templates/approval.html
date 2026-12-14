@@ -144,12 +144,13 @@
       const updatedCount = template.content.querySelector('#pending-count');
       const updatedList = template.content.querySelector('#approval-list');
       if (!updatedStatus || !updatedList || !updatedCount) return;
+      // Check after the fetch, since the reviewer may have interacted while it was in flight.
+      // Keep any stale notice until the cards on screen are actually current.
+      if (list.contains(document.activeElement) || list.querySelector('details[open]')) return;
       clearNotice();
       if (statusLine.textContent !== updatedStatus.textContent) {
         statusLine.textContent = updatedStatus.textContent;
       }
-      // Check after the fetch, since the reviewer may have interacted while it was in flight.
-      if (list.contains(document.activeElement) || list.querySelector('details[open]')) return;
       if (list.innerHTML !== updatedList.innerHTML) {
         document.documentElement.classList.add('live');
         const known = new Set([...list.querySelectorAll('article[id]')].map((node) => node.id));

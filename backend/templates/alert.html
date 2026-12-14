@@ -32,7 +32,7 @@
         <dl class="facts">
           <div class="fact"><dt>Niveau Wazuh</dt><dd>{{ level(alert.rule_level, verdict and verdict.label.value == 'true_positive') }}</dd></div>
           <div class="fact"><dt>Source</dt><dd class="mono">{% if alert.srcip %}<a href="/alerts?ip={{ alert.srcip|string|urlencode }}">{{ alert.srcip }}</a>{% else %}Indisponible{% endif %}</dd></div>
-          <div class="fact"><dt>Verdict</dt><dd>{{ verdict_tag(verdict.label if verdict else None, verdict.confidence if verdict else None) }}</dd></div>
+          <div class="fact"><dt>Verdict</dt><dd>{% if not verdict and failure %}<span class="tag none">Sans verdict</span>{% else %}{{ verdict_tag(verdict.label if verdict else None, verdict.confidence if verdict else None) }}{% endif %}</dd></div>
           <div class="fact"><dt>MITRE ATT&amp;CK</dt><dd>{{ mitre(verdict.mitre_techniques if verdict else [], mitre_links) }}</dd></div>
           <div class="fact"><dt>Action recommandée</dt><dd>{% if verdict %}{{ actions[verdict.action.value] }}{% if verdict.target_ip %} <span class="mono">{{ verdict.target_ip }}</span>{% endif %}{% else %}—{% endif %}</dd></div>
         </dl>

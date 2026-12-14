@@ -162,7 +162,7 @@ def latest_investigation_failure(conn: sqlite3.Connection, alert_id: str) -> dic
         "SELECT timestamp, event FROM audit "
         "WHERE actor = 'soc-worker' "
         "AND event IN ('investigation_failed', 'investigation_timed_out') "
-        "AND json_extract(details, '$.alert_id') = ? "
+        "AND json_valid(details) AND json_extract(details, '$.alert_id') = ? "
         "ORDER BY id DESC LIMIT 1",
         (alert_id,),
     ).fetchone()

@@ -327,6 +327,10 @@ def test_alert_list_marks_selected_level_and_toggles_clear_link(client, database
     assert "Effacer les filtres" in filtered
     assert 'class="lvl"' in filtered
 
+    # A valid level with no preset option stays selected, so resubmitting keeps it.
+    off_menu = client.get("/alerts?level=15", auth=basic).text
+    assert '<option value="15" selected>15 et plus</option>' in off_menu
+
 
 def test_alert_detail_shows_latest_worker_failure_when_no_verdict(client, database):
     basic = ("approver", SECRET)
@@ -366,6 +370,21 @@ def test_alert_detail_shows_latest_worker_failure_when_no_verdict(client, databa
         or "Échec de l'investigation" in after_failure
     )
     assert "08/12 20:05:10" in after_failure
+    assert "Sans verdict" in after_failure
+    assert "Non investiguée" not in after_failure
+
+    # A malformed audit row from the same actor must not break the page.
+    with closing(db.connect(database)) as conn:
+        db.add_audit(
+            conn,
+            AuditEntry(
+                timestamp=failed_at,
+                actor="soc-worker",
+                event="investigation_failed",
+                details="",
+            ),
+        )
+    assert client.get("/alerts/alert-uninvestigated", auth=basic).status_code == 200
 
     # A later timeout supersedes the earlier failure.
     timed_out_at = datetime(2026, 12, 8, 20, 7, 30, tzinfo=UTC)

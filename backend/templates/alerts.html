@@ -22,7 +22,7 @@
       <label for="level">Niveau minimum</label>
       <select id="level" name="level">
         <option value="">Tous</option>
-        {% for n in [3, 5, 7, 10, 12] %}<option value="{{ n }}"{{ ' selected' if level == n }}>{{ n }} et plus</option>{% endfor %}
+        {% for n in ([3, 5, 7, 10, 12] + ([level] if level is not none and level not in [3, 5, 7, 10, 12] else []))|sort %}<option value="{{ n }}"{{ ' selected' if level == n }}>{{ n }} et plus</option>{% endfor %}
       </select>
     </div>
     <div class="field">
