@@ -515,7 +515,7 @@ def main(argv: list[str] | None = None) -> int:
         alert = (
             NormalizedAlert.from_wazuh(record)
             if raw_wazuh
-            else NormalizedAlert.model_validate(record)
+            else NormalizedAlert.model_validate(record, context={"ingest": True})
         )
         url, _, model = PROVIDERS[args.provider]
         key = load_key(args.provider, args.env_file)

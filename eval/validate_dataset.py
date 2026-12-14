@@ -86,7 +86,7 @@ def check_entry(entry: dict, techniques: set[str]) -> list[str]:
 
     # The alert itself, as the agent receives it.
     try:
-        alert = NormalizedAlert.model_validate(entry["alert"])
+        alert = NormalizedAlert.model_validate(entry["alert"], context={"ingest": True})
     except ValidationError as error:
         return [*problems, f"alert is not a NormalizedAlert: {error}"]
     if alert.id != entry_id:
@@ -256,7 +256,13 @@ def validate(lines: Iterable[str], techniques: set[str], complete: bool = False)
     parsed = []
     for number, entry in entries:
         try:
-            parsed.append((number, NormalizedAlert.model_validate(entry["alert"]), entry))
+            parsed.append(
+                (
+                    number,
+                    NormalizedAlert.model_validate(entry["alert"], context={"ingest": True}),
+                    entry,
+                )
+            )
         except (KeyError, TypeError, ValidationError):
             continue
     injected_ids: set[str] = set()
