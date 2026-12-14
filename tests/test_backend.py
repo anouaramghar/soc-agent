@@ -75,11 +75,59 @@ def test_missing_or_wrong_token_is_refused(headers, app, client, db_path):
     assert not db_path.exists() or alert_ids(db_path) == []
 
 
-@pytest.mark.parametrize("body", [b"not json", b'{"rule": {"id": "1"}}', b"[]"])
-def test_something_else_than_an_alert_is_refused(body, client):
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"not json",
+        b'{"rule": {"id": "1"}}',
+        b"[]",
+        b"[" * 50_000 + b"]" * 50_000,
+        b'{"a":' * 5_000 + b"1" + b"}" * 5_000,
+    ],
+)
+def test_something_else_than_an_alert_is_refused(body, client, db_path):
     headers = AUTH | {"Content-Type": "application/json"}
     response = client.post(WEBHOOK_PATH, content=body, headers=headers)
     assert response.status_code == 422
+    assert response.json() == {"detail": "not a Wazuh alert"}
+    assert alert_ids(db_path) == []
+
+
+@pytest.mark.parametrize("bad_id", ["", "   ", "123/456", "bad\nid", "bad\x00id", "a" * 129])
+def test_invalid_alert_id_is_refused(bad_id, app, client, db_path):
+    alert = fixture("sqli.json") | {"id": bad_id}
+    response = client.post(WEBHOOK_PATH, json=alert, headers=AUTH)
+    assert response.status_code == 422
+    assert response.json() == {"detail": "not a Wazuh alert"}
+    assert app.state.queue.empty()
+    assert alert_ids(db_path) == []
+
+
+@pytest.mark.parametrize(
+    ("raw_srcip", "expected_srcip"),
+    [
+        ("::ffff:172.30.0.66", "172.30.0.66"),
+        ("2001:db8::1", None),
+        ("", None),
+    ],
+)
+def test_non_ipv4_srcip_is_coerced_and_saved(raw_srcip, expected_srcip, app, client, db_path):
+    alert = fixture("ssh_failed.json")
+    alert["data"] = alert["data"] | {"srcip": raw_srcip}
+    alert["full_log"] = f"sshd[812]: Failed password for alice from {raw_srcip} port 51522 ssh2"
+
+    response = client.post(WEBHOOK_PATH, json=alert, headers=AUTH)
+
+    assert response.status_code == 202
+    assert response.json() == {"status": "queued", "alert_id": alert["id"]}
+    queued = app.state.queue.get_nowait()
+    assert (str(queued.srcip) if queued.srcip else None) == expected_srcip
+    assert queued.full_log == alert["full_log"]
+    with closing(db.connect(db_path)) as connection:
+        saved = db.get_alert(connection, alert["id"])
+    assert saved is not None
+    assert (str(saved.srcip) if saved.srcip else None) == expected_srcip
+    assert saved.full_log == alert["full_log"]
 
 
 def test_duplicate_is_saved_but_not_queued(app, client, db_path):

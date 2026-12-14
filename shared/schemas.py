@@ -3,10 +3,30 @@
 from collections.abc import Mapping
 from datetime import datetime
 from enum import StrEnum
-from ipaddress import IPv4Address
+from ipaddress import IPv4Address, IPv6Address, ip_address
 from typing import Self
 
-from pydantic import AliasPath, BaseModel, ConfigDict, Field, model_validator
+from pydantic import AliasPath, BaseModel, ConfigDict, Field, field_validator, model_validator
+
+
+def _coerce_wazuh_srcip(value: object) -> IPv4Address | None:
+    """Keep IPv4 addresses (including IPv4-mapped IPv6); drop IPv6 and other values."""
+    if value is None or isinstance(value, IPv4Address):
+        return value
+    if isinstance(value, IPv6Address):
+        return value.ipv4_mapped
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if not text:
+        return None
+    try:
+        address = ip_address(text)
+    except ValueError:
+        return None
+    if isinstance(address, IPv4Address):
+        return address
+    return address.ipv4_mapped
 
 
 class NormalizedAlert(BaseModel):
@@ -14,7 +34,7 @@ class NormalizedAlert(BaseModel):
 
     model_config = ConfigDict(validate_by_name=True)
 
-    id: str
+    id: str = Field(min_length=1, max_length=128, pattern=r"^[^\x00-\x1f\x7f-\x9f/]+$")
     timestamp: datetime
     rule_id: str = Field(validation_alias=AliasPath("rule", "id"))
     rule_level: int = Field(ge=0, le=15, validation_alias=AliasPath("rule", "level"))
@@ -26,9 +46,20 @@ class NormalizedAlert(BaseModel):
         default=None, pattern=r"^[0-9]{3,}$", validation_alias=AliasPath("agent", "id")
     )
 
+    @field_validator("id")
+    @classmethod
+    def validate_id_not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("alert id must not be blank")
+        return value
+
     @classmethod
     def from_wazuh(cls, alert: Mapping[str, object]) -> Self:
         """Normalize a Wazuh alerts.json object using the nested decoder fields."""
+        if isinstance(alert, Mapping):
+            data = alert.get("data")
+            if isinstance(data, Mapping) and "srcip" in data:
+                alert = {**alert, "data": {**data, "srcip": _coerce_wazuh_srcip(data["srcip"])}}
         return cls.model_validate(alert, by_alias=True, by_name=False)
 
 

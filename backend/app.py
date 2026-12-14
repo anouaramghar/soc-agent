@@ -132,7 +132,8 @@ def create_app(
         body = await read_body(request)
         try:
             alert = NormalizedAlert.from_wazuh(json.loads(body))
-        except (ValueError, ValidationError) as error:  # bad JSON or not a Wazuh alert
+        except (ValueError, ValidationError, RecursionError) as error:
+            # Bad/deeply nested JSON or not a valid Wazuh alert.
             log.warning("refused a request that is not a Wazuh alert: %s", error)
             raise HTTPException(status_code=422, detail="not a Wazuh alert") from None
 
