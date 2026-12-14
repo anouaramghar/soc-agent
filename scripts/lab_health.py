@@ -91,7 +91,14 @@ def read_env(path: Path) -> dict[str, str]:
     values: dict[str, str] = {}
     if not path.is_file():
         return values
-    for raw in path.read_text(encoding="utf-8").splitlines():
+    try:
+        text = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as error:
+        # Not an API reply: say so here, before step() files it under "réponse inattendue".
+        raise CheckFailed(
+            f"{path} n'est pas en UTF-8 ({error.reason}) : réenregistrez-le"
+        ) from error
+    for raw in text.splitlines():
         line = raw.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
@@ -218,9 +225,9 @@ class HealthCheck:
             return self.report(name, False, str(error))
         except (OSError, subprocess.SubprocessError, httpx.HTTPError) as error:
             return self.report(name, False, f"{type(error).__name__}: {error}")
-        except (KeyError, TypeError, ValueError) as error:
-            # A 200 reply with another shape (e.g. {"error": 0} without "data", or
-            # output that is not JSON) must give a ❌ line, not a traceback.
+        except (AttributeError, KeyError, TypeError, ValueError) as error:
+            # A 200 reply with another shape (e.g. {"error": 0} without "data",
+            # "data": null, or output that is not JSON) must give a ❌ line, not a traceback.
             source = SOURCES.get(name, "la commande")
             return self.report(
                 name,

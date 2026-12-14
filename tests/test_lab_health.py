@@ -416,3 +416,41 @@ def test_non_json_verdict_output_gives_a_failed_line(tmp_path):
     step, ok, message = health.results[6]
     assert (step, ok) == ("Verdict de l'agent", False)
     assert message.startswith("réponse inattendue de la base de l'api (JSONDecodeError")
+
+
+@pytest.mark.parametrize(
+    ("path", "body", "index", "name"),
+    [
+        ("/agents", {"error": 0, "data": {"affected_items": [None]}}, 2, "Agent target"),
+        ("/active-response", {"error": 0, "data": None}, 7, "Blocage iptables"),
+    ],
+)
+def test_null_in_wazuh_reply_gives_a_failed_line(tmp_path, capsys, path, body, index, name):
+    """Neon review: valid JSON with a null where a dict is expected raised AttributeError."""
+    lab = FakeLab()
+    real = wazuh(lab)
+
+    def handler(request):
+        if request.url.path == path:
+            return httpx.Response(200, json=body)
+        return real.handle_request(request)
+
+    health = checker(tmp_path, lab, transport=httpx.MockTransport(handler))
+    assert health.run() == 1
+    step, ok, message = health.results[index]
+    assert (step, ok) == (name, False)
+    assert message.startswith("réponse inattendue de l'API Wazuh")
+    assert "AttributeError" in message
+    assert "Traceback" not in capsys.readouterr().out
+
+
+def test_env_file_not_utf8_is_blamed_on_the_file(tmp_path):
+    """Neon review: a non-UTF-8 .env was reported as an unexpected Wazuh API reply."""
+    lab = FakeLab()
+    health = checker(tmp_path, lab, transport=wazuh(lab))
+    health.env_file.write_bytes(b"WAZUH_API_USER=wazuh-lab\nWAZUH_API_PASSWORD=caf\xe9\n")
+    assert health.run(skip_chain=True) == 1
+    step, ok, message = health.results[1]
+    assert (step, ok) == ("API Wazuh", False)
+    assert "n'est pas en UTF-8" in message
+    assert "réponse inattendue" not in message
