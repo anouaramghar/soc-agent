@@ -133,6 +133,13 @@ def test_block_proposal_requires_an_ipv4_address_string(alerts_db, ip):
         "172.30.0.20",
         "172.30.0.40",
         "172.30.0.50",
+        "172.30.1.10",  # Wazuh manager, management network
+        "172.30.1.99",  # anywhere on the management network
+        "0.0.0.0",
+        "255.255.255.255",
+        "169.254.1.1",
+        "224.0.0.1",
+        "240.0.0.1",
     ],
 )
 def test_block_proposal_rejects_protected_addresses(alerts_db, ip):

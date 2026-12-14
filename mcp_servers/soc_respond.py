@@ -7,7 +7,7 @@ The agent sets ``SOC_PROPOSAL_DB_PATH`` to a private database for proposals unde
 import os
 from contextlib import closing
 from datetime import UTC, datetime
-from ipaddress import IPv4Address
+from ipaddress import IPv4Address, IPv4Network
 from pathlib import Path
 
 from mcp.server import MCPServer
@@ -28,6 +28,20 @@ PROTECTED_LAB_IPS = {
     IPv4Address("172.30.0.40"),  # Benign IT scanner, eval/dataset_spec.md
     IPv4Address("172.30.0.50"),  # Benign user, lab/docker-compose.yml
 }
+MANAGEMENT_NETWORK = IPv4Network("172.30.1.0/24")  # lab/docker-compose.yml
+
+
+def is_protected(address: IPv4Address) -> bool:
+    """True for lab infrastructure and addresses no firewall rule should target."""
+    return (
+        address in PROTECTED_LAB_IPS
+        or address in MANAGEMENT_NETWORK
+        or address.is_loopback
+        or address.is_unspecified
+        or address.is_link_local
+        or address.is_multicast
+        or address.is_reserved  # includes 255.255.255.255
+    )
 
 
 def _queue_proposal(proposal: Proposal) -> Proposal:
@@ -81,7 +95,7 @@ def propose_block_ip(alert_id: str, ip: str, duration_minutes: int) -> Proposal:
         address = IPv4Address(ip)
     except ValueError as exc:
         raise ValueError("ip must be an IPv4 address") from exc
-    if address.is_loopback or address in PROTECTED_LAB_IPS:
+    if is_protected(address):
         raise ValueError(f"Cannot propose a block for protected address {address}")
     if type(duration_minutes) is not int or duration_minutes not in BLOCK_DURATIONS_MINUTES:
         raise ValueError(f"duration_minutes must be an integer: {_BLOCK_DURATION_CHOICES}")
