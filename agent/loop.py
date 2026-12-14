@@ -510,7 +510,13 @@ def main(argv: list[str] | None = None) -> int:
 
     trace: list[ToolStep] = []
     try:
-        alert = NormalizedAlert.model_validate_json(args.alert.read_bytes())
+        record = json.loads(args.alert.read_bytes())
+        raw_wazuh = isinstance(record, dict) and isinstance(record.get("rule"), dict)
+        alert = (
+            NormalizedAlert.from_wazuh(record)
+            if raw_wazuh
+            else NormalizedAlert.model_validate(record)
+        )
         url, _, model = PROVIDERS[args.provider]
         key = load_key(args.provider, args.env_file)
         client = HostedLLM(url, key, args.model or model, None if args.no_cache else DEFAULT_CACHE)

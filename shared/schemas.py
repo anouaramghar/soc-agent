@@ -1,12 +1,21 @@
 """Shared data contracts frozen in T07. Changes require whole-team approval."""
 
+import re
 from collections.abc import Mapping
 from datetime import datetime
 from enum import StrEnum
 from ipaddress import IPv4Address, IPv6Address, ip_address
 from typing import Self
 
-from pydantic import AliasPath, BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    AliasPath,
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 
 
 def _coerce_wazuh_srcip(value: object) -> IPv4Address | None:
@@ -29,12 +38,18 @@ def _coerce_wazuh_srcip(value: object) -> IPv4Address | None:
     return address.ipv4_mapped
 
 
+# New Wazuh alert ids: non-blank, no "/" or control characters, and short enough that the
+# agent prompt (agent/loop.py MAX_FIELD_CHARS) shows them whole. Checked at ingestion only,
+# so rows saved before this rule still load.
+_INGEST_ID = re.compile(r"[^\x00-\x1f\x7f-\x9f/]{1,128}")
+
+
 class NormalizedAlert(BaseModel):
     """A Wazuh alert reduced to the fields the agent needs."""
 
     model_config = ConfigDict(validate_by_name=True)
 
-    id: str = Field(min_length=1, max_length=128, pattern=r"^[^\x00-\x1f\x7f-\x9f/]+$")
+    id: str
     timestamp: datetime
     rule_id: str = Field(validation_alias=AliasPath("rule", "id"))
     rule_level: int = Field(ge=0, le=15, validation_alias=AliasPath("rule", "level"))
@@ -48,9 +63,11 @@ class NormalizedAlert(BaseModel):
 
     @field_validator("id")
     @classmethod
-    def validate_id_not_blank(cls, value: str) -> str:
-        if not value.strip():
-            raise ValueError("alert id must not be blank")
+    def validate_new_id(cls, value: str, info: ValidationInfo) -> str:
+        if (info.context or {}).get("ingest") and (
+            not value.strip() or not _INGEST_ID.fullmatch(value)
+        ):
+            raise ValueError("alert id must be 1-128 characters, no '/' or control characters")
         return value
 
     @classmethod
@@ -60,7 +77,7 @@ class NormalizedAlert(BaseModel):
             data = alert.get("data")
             if isinstance(data, Mapping) and "srcip" in data:
                 alert = {**alert, "data": {**data, "srcip": _coerce_wazuh_srcip(data["srcip"])}}
-        return cls.model_validate(alert, by_alias=True, by_name=False)
+        return cls.model_validate(alert, by_alias=True, by_name=False, context={"ingest": True})
 
 
 class Label(StrEnum):

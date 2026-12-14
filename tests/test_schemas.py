@@ -236,3 +236,32 @@ def test_investigation_interfaces_match_t08(name):
     assert get_type_hints(contract, localns={"IPReputation": soc_investigate.IPReputation}) == (
         get_type_hints(implementation)
     )
+
+
+def test_stored_legacy_ids_still_load():
+    # The id rule guards new webhook alerts only: rows saved before it must keep loading,
+    # or one old card would break the whole approval queue.
+    alert = NormalizedAlert(
+        id="legacy/test",
+        timestamp="2026-12-01T10:00:00+00:00",
+        rule_id="5716",
+        rule_level=5,
+        description="Old alert",
+        agent_name="target",
+    )
+    assert alert.id == "legacy/test"
+
+
+def test_cli_normalizes_raw_wazuh_source_ips(wazuh_alert, tmp_path, monkeypatch):
+    from agent import loop
+
+    wazuh_alert["data"]["srcip"] = "::ffff:172.30.0.66"
+    path = tmp_path / "alert.json"
+    path.write_text(json.dumps(wazuh_alert))
+
+    def parsed(*_args):
+        raise SystemExit("parsed")  # stop before any provider call
+
+    monkeypatch.setattr(loop, "load_key", parsed)
+    with pytest.raises(SystemExit, match="parsed"):
+        loop.main([str(path)])
