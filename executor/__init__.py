@@ -26,9 +26,12 @@ def _database(path: Path | None = None) -> Path:
 
 
 def _already_dispatched(conn: sqlite3.Connection, proposal_id: int) -> bool:
+    # block_dispatching is committed before the Wazuh call, so a lost reply or a crash
+    # mid-dispatch still counts: the command may have reached Wazuh.
     return (
         conn.execute(
-            "SELECT 1 FROM audit WHERE actor = 'executor' AND event = 'block_succeeded' "
+            "SELECT 1 FROM audit WHERE actor = 'executor' "
+            "AND event IN ('block_dispatching', 'block_succeeded') "
             "AND json_extract(details, '$.proposal_id') = ?",
             (proposal_id,),
         ).fetchone()
@@ -58,13 +61,15 @@ def execute_block(proposal_id: int, db_path: Path | None = None) -> Proposal:
 
         details = {"proposal_id": proposal_id}
         _audit(conn, "block_attempt", details)
+        if _already_dispatched(conn, proposal_id):
+            # Not block_failed: the alert page must keep showing the earlier outcome.
+            _audit(conn, "block_replay_refused", details)
+            raise ExecutorError("This proposal was already dispatched to Wazuh")
         try:
             if row is None:
                 raise ExecutorError("Unknown proposal")
             if row["status"] != ProposalStatus.APPROVED or row["action"] != Action.BLOCK:
                 raise ExecutorError("Expected an APPROVED block proposal")
-            if _already_dispatched(conn, proposal_id):
-                raise ExecutorError("This proposal was already dispatched to Wazuh")
             duration = row["duration_minutes"]
             if type(duration) is not int or duration not in BLOCK_DURATIONS_MINUTES:
                 durations = " or ".join(map(str, sorted(BLOCK_DURATIONS_MINUTES)))
@@ -96,6 +101,7 @@ def execute_block(proposal_id: int, db_path: Path | None = None) -> Proposal:
 
             command = f"firewall-drop{duration * 60}"
             details["command"] = command
+            _audit(conn, "block_dispatching", details)
             api.block(agent_id, command, str(ip))
         except ExecutorError as exc:
             _audit(conn, "block_failed", {**details, "reason": str(exc)})

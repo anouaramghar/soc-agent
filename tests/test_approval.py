@@ -490,8 +490,9 @@ def test_executor_refusal_on_page_keeps_decision(client, database, monkeypatch):
         assert decisions(conn) == [("proposal_approved", proposal_id)]
 
 
-def test_protected_block_banner_matches_executor_audit(client, database, monkeypatch):
-    monkeypatch.setenv("SOC_DB_PATH", str(database))
+def test_protected_block_banner_matches_executor_audit(client, database, monkeypatch, tmp_path):
+    # The router must pass its own database: SOC_DB_PATH points somewhere else.
+    monkeypatch.setenv("SOC_DB_PATH", str(tmp_path / "elsewhere.db"))
     proposal_id = queue(database, target="172.30.1.30")
     csrf = form_token(client.get("/approval", auth=AUTH).text, proposal_id, "approve")
 

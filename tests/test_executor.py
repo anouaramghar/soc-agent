@@ -206,7 +206,7 @@ def test_timed_block_payload_and_audit(database, lab, duration, command):
     }
     assert proposal == db.list_proposals(database)[0]
     assert proposal.expires_at is None
-    assert events(database) == ["block_attempt", "block_succeeded"]
+    assert events(database) == ["block_attempt", "block_dispatching", "block_succeeded"]
     audit = db.list_audit(database)[-1]
     assert audit.actor == "executor"
     assert json.loads(audit.details) == {
@@ -282,7 +282,7 @@ def test_rejected_dispatch_is_audited(database, lab, http_error):
     with pytest.raises(ExecutorError):
         execute_block(seed(database, duration=5))
     assert db.list_proposals(database)[0].expires_at is None
-    assert events(database) == ["block_attempt", "block_failed"]
+    assert events(database) == ["block_attempt", "block_dispatching", "block_failed"]
     audit_text = db.list_audit(database)[-1].details
     assert "fake-password" not in audit_text
     assert "fake.jwt.token1" not in audit_text
@@ -293,7 +293,7 @@ def test_uncertain_dispatch_is_audited_without_an_expiry_write(database, lab):
     with pytest.raises(ExecutorError, match="could not be completed"):
         execute_block(seed(database))
     assert db.list_proposals(database)[0].expires_at is None
-    assert events(database) == ["block_attempt", "block_failed"]
+    assert events(database) == ["block_attempt", "block_dispatching", "block_failed"]
     audit = json.loads(db.list_audit(database)[-1].details)
     assert audit["command"] == "firewall-drop60"
     assert "sensitive response text" not in audit["reason"]
@@ -318,21 +318,34 @@ def test_refuses_approved_block_not_matching_alert_srcip(database, lab):
     assert events(database) == ["block_attempt", "block_failed"]
 
 
+def puts(lab):
+    return sum(request.method == "PUT" for request in lab.requests)
+
+
 def test_dispatches_each_proposal_at_most_once(database, lab):
     proposal_id = seed(database)
     execute_block(proposal_id)
-    puts = sum(request.method == "PUT" for request in lab.requests)
 
     with pytest.raises(ExecutorError, match="already dispatched"):
         execute_block(proposal_id)
 
-    assert sum(request.method == "PUT" for request in lab.requests) == puts
-    assert events(database) == [
-        "block_attempt",
-        "block_succeeded",
-        "block_attempt",
-        "block_failed",
-    ]
+    assert puts(lab) == 1
+    assert events(database)[-2:] == ["block_attempt", "block_replay_refused"]
+    # The alert page reads the latest succeeded/failed row: it must still say "applied".
+    assert "block_failed" not in events(database)
+
+
+def test_lost_reply_still_counts_as_dispatched(database, lab):
+    # Wazuh may have applied the block even though its reply never arrived.
+    lab.lose_dispatch_response = True
+    proposal_id = seed(database)
+    with pytest.raises(ExecutorError, match="could not be completed"):
+        execute_block(proposal_id)
+
+    lab.lose_dispatch_response = False
+    with pytest.raises(ExecutorError, match="already dispatched"):
+        execute_block(proposal_id)
+    assert puts(lab) == 1
 
 
 def test_uses_the_database_it_is_given(database, lab, tmp_path, monkeypatch):
