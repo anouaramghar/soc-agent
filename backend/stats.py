@@ -150,6 +150,31 @@ def list_alerts(
     return rows[:limit]
 
 
+FAILURE_EVENTS = {
+    "investigation_failed": "Échec de l'investigation",
+    "investigation_timed_out": "Investigation expirée",
+}
+
+
+def latest_investigation_failure(conn: sqlite3.Connection, alert_id: str) -> dict | None:
+    """Latest worker failure or timeout recorded for an alert without a verdict."""
+    row = conn.execute(
+        "SELECT timestamp, event FROM audit "
+        "WHERE actor = 'soc-worker' "
+        "AND event IN ('investigation_failed', 'investigation_timed_out') "
+        "AND json_valid(details) AND json_extract(details, '$.alert_id') = ? "
+        "ORDER BY id DESC LIMIT 1",
+        (alert_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    return {
+        "time": _parse_utc_timestamp(row["timestamp"]),
+        "event": row["event"],
+        "label": FAILURE_EVENTS[row["event"]],
+    }
+
+
 def alert_proposals(conn: sqlite3.Connection, alert_id: str) -> list[sqlite3.Row]:
     return conn.execute(
         "SELECT * FROM proposals WHERE alert_id = ? ORDER BY id DESC", (alert_id,)

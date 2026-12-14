@@ -32,13 +32,19 @@
         <dl class="facts">
           <div class="fact"><dt>Niveau Wazuh</dt><dd>{{ level(alert.rule_level, verdict and verdict.label.value == 'true_positive') }}</dd></div>
           <div class="fact"><dt>Source</dt><dd class="mono">{% if alert.srcip %}<a href="/alerts?ip={{ alert.srcip|string|urlencode }}">{{ alert.srcip }}</a>{% else %}Indisponible{% endif %}</dd></div>
-          <div class="fact"><dt>Verdict</dt><dd>{{ verdict_tag(verdict.label if verdict else None, verdict.confidence if verdict else None) }}</dd></div>
+          <div class="fact"><dt>Verdict</dt><dd>{% if not verdict and failure %}<span class="tag none">Sans verdict</span>{% else %}{{ verdict_tag(verdict.label if verdict else None, verdict.confidence if verdict else None) }}{% endif %}</dd></div>
           <div class="fact"><dt>MITRE ATT&amp;CK</dt><dd>{{ mitre(verdict.mitre_techniques if verdict else [], mitre_links) }}</dd></div>
           <div class="fact"><dt>Action recommandée</dt><dd>{% if verdict %}{{ actions[verdict.action.value] }}{% if verdict.target_ip %} <span class="mono">{{ verdict.target_ip }}</span>{% endif %}{% else %}—{% endif %}</dd></div>
         </dl>
         <div>
           <h3>Motif de l'agent</h3>
-          <p class="reason">{{ verdict.reason if verdict else "L'agent n'a pas encore investigué cette alerte." }}</p>
+          {% if verdict %}
+          <p class="reason">{{ verdict.reason }}</p>
+          {% elif failure %}
+          <p class="warning"><strong>{{ failure.label }}</strong> · le {{ when(failure.time) }} UTC.</p>
+          {% else %}
+          <p class="reason">L'agent n'a pas encore investigué cette alerte.</p>
+          {% endif %}
         </div>
         {{ piece(alert.full_log) }}
         {% if verdict and verdict.target_ip and verdict.target_ip != alert.srcip %}

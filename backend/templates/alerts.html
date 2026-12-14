@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import when, verdict_tag, level %}
+{% from "_macros.html" import when, verdict_tag, level as level_badge %}
 {% block title %}Alertes{% endblock %}
 {% block style %}
     .filters { display: flex; flex-wrap: wrap; align-items: end; gap: 1rem 1.25rem; padding: 1.1rem 1.5rem; margin-bottom: 1.25rem; }
@@ -22,7 +22,7 @@
       <label for="level">Niveau minimum</label>
       <select id="level" name="level">
         <option value="">Tous</option>
-        {% for n in [3, 5, 7, 10, 12] %}<option value="{{ n }}"{{ ' selected' if level == n }}>{{ n }} et plus</option>{% endfor %}
+        {% for n in ([3, 5, 7, 10, 12] + ([level] if level is not none and level not in [3, 5, 7, 10, 12] else []))|sort %}<option value="{{ n }}"{{ ' selected' if level == n }}>{{ n }} et plus</option>{% endfor %}
       </select>
     </div>
     <div class="field">
@@ -60,7 +60,7 @@
         {% for row in rows %}
         <tr>
           <td class="when">{{ when(row.timestamp) }}</td>
-          <td>{{ level(row.rule_level, row.label == 'true_positive') }}</td>
+          <td>{{ level_badge(row.rule_level, row.label == 'true_positive') }}</td>
           <td class="desc"><a href="{{ url_for('alert_detail', alert_id=row.id).path }}">{{ row.description }}</a><span>Règle {{ row.rule_id }} · {{ row.agent_name }}</span></td>
           <td class="ip">{{ row.srcip or '—' }}</td>
           <td>{{ verdict_tag(row.label, row.confidence) }}</td>
@@ -70,7 +70,7 @@
       </tbody>
     </table>
   </div>
-  <p class="count-line">{{ rows|length }} alerte{{ 's' if rows|length != 1 }} affichée{{ 's' if rows|length != 1 }}.</p>
+  <p class="count-line">{{ rows|length }} alerte{{ 's' if rows|length != 1 }} affichée{{ 's' if rows|length != 1 }}.{% if has_more %} D'autres alertes existent : affinez les filtres pour les afficher.{% endif %}</p>
   {% else %}
   <p class="empty">Aucune alerte ne correspond à ces filtres.</p>
   {% endif %}

@@ -32,6 +32,7 @@ TEMPLATES = Jinja2Templates(directory=Path(__file__).with_name("templates"))
 STATIC = Path(__file__).with_name("static")
 MITRE_PATH = Path(__file__).resolve().parents[1] / "data" / "mitre_subset.json"
 LOGIN_CSRF_COOKIE = "soc_login_csrf"
+ALERT_LIST_LIMIT = 200
 LABELS = {
     "true_positive": "Attaque",
     "suspicious": "Suspect",
@@ -64,7 +65,9 @@ def _duration(seconds: float | None) -> str:
 
 def _moment(value: datetime | str) -> datetime:
     """SQLite rows carry timestamps as text; parsed models carry datetimes."""
-    return value if isinstance(value, datetime) else _parse_utc_timestamp(value)
+    if isinstance(value, datetime):
+        return value.astimezone(UTC) if value.tzinfo else value.replace(tzinfo=UTC)
+    return _parse_utc_timestamp(value)
 
 
 def _ago(moment: datetime | str) -> str:
@@ -359,14 +362,34 @@ def create_web_router(web: WebAuth) -> APIRouter:
         label: str = "",
     ):
         # The filter form submits "" for "all levels"; anything unparsable means no filter.
-        level = int(level) if level.isdigit() and int(level) <= 15 else None
+        try:
+            parsed_level = int(level)
+        except ValueError:
+            parsed_level = None
+        else:
+            if not 0 <= parsed_level <= 15:
+                parsed_level = None
         label = label if label in (*LABELS, "none") else ""
-        rows = await read(stats.list_alerts, level=level, srcip=ip.strip() or None, label=label)
+        rows = await read(
+            stats.list_alerts,
+            level=parsed_level,
+            srcip=ip.strip() or None,
+            label=label,
+            limit=ALERT_LIST_LIMIT + 1,
+        )
+        has_more = len(rows) > ALERT_LIST_LIMIT
+        rows = rows[:ALERT_LIST_LIMIT]
         return await render(
             request,
             web,
             "alerts.html",
-            {"rows": rows, "level": level, "ip": ip.strip(), "label": label},
+            {
+                "rows": rows,
+                "has_more": has_more,
+                "level": parsed_level,
+                "ip": ip.strip(),
+                "label": label,
+            },
             user=user,
             active="alerts",
         )
@@ -375,11 +398,13 @@ def create_web_router(web: WebAuth) -> APIRouter:
         alert = db.get_alert(conn, alert_id)
         if alert is None:
             return None
+        verdict = db.get_verdict(conn, alert_id)
         proposals = stats.alert_proposals(conn, alert_id)
         traces = {p["id"]: db.get_proposal_tool_trace(conn, p["id"]) for p in proposals}
         return {
             "alert": alert,
-            "verdict": db.get_verdict(conn, alert_id),
+            "verdict": verdict,
+            "failure": None if verdict else stats.latest_investigation_failure(conn, alert_id),
             "proposals": proposals,
             "traces": traces,
             "outcomes": stats.executor_outcomes(conn, [p["id"] for p in proposals]),
