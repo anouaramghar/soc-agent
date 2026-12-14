@@ -38,7 +38,13 @@
         </dl>
         <div>
           <h3>Motif de l'agent</h3>
-          <p class="reason">{{ verdict.reason if verdict else "L'agent n'a pas encore investigué cette alerte." }}</p>
+          {% if verdict %}
+          <p class="reason">{{ verdict.reason }}</p>
+          {% elif failure %}
+          <p class="warning"><strong>{{ failure.label }}</strong> · le {{ when(failure.time) }} UTC.</p>
+          {% else %}
+          <p class="reason">L'agent n'a pas encore investigué cette alerte.</p>
+          {% endif %}
         </div>
         {{ piece(alert.full_log) }}
         {% if verdict and verdict.target_ip and verdict.target_ip != alert.srcip %}

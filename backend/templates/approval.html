@@ -82,6 +82,7 @@
   {% if message %}
   <p class="notice{% if failed %} error{% endif %}" role="{{ 'alert' if failed else 'status' }}">{{ message }}</p>
   {% endif %}
+  <p id="refresh-notice" class="notice error" role="alert" hidden></p>
   {% include "approval_list.html" %}
 {% endblock %}
 {% block script %}
@@ -90,6 +91,34 @@
   const count = document.querySelector('#pending-count');
   const badge = document.querySelector('#pending-badge');
   const list = document.querySelector('#approval-list');
+  const refreshNotice = document.querySelector('#refresh-notice');
+  let consecutiveErrors = 0;
+
+  function clearNotice() {
+    consecutiveErrors = 0;
+    if (!refreshNotice) return;
+    refreshNotice.hidden = true;
+    refreshNotice.replaceChildren();
+  }
+
+  function showAuthExpired() {
+    if (!refreshNotice) return;
+    const link = document.createElement('a');
+    link.href = '/login?next=/approval';
+    link.textContent = 'Se reconnecter';
+    refreshNotice.replaceChildren(
+      document.createTextNode('Session expirée : les dossiers affichés ne sont plus actualisés. '),
+      link,
+      document.createTextNode('.'),
+    );
+    refreshNotice.hidden = false;
+  }
+
+  function showStaleNotice() {
+    if (!refreshNotice) return;
+    refreshNotice.textContent = 'Impossible de rafraîchir la file : données non actualisées.';
+    refreshNotice.hidden = false;
+  }
 
   async function refreshQueue() {
     try {
@@ -99,7 +128,15 @@
         redirect: 'error',
         signal: AbortSignal.timeout(4000),
       });
-      if (!response.ok) return;
+      if (response.status === 401) {
+        showAuthExpired();
+        return;
+      }
+      if (!response.ok) {
+        consecutiveErrors += 1;
+        if (consecutiveErrors >= 2) showStaleNotice();
+        return;
+      }
 
       const template = document.createElement('template');
       template.innerHTML = await response.text();
@@ -107,6 +144,7 @@
       const updatedCount = template.content.querySelector('#pending-count');
       const updatedList = template.content.querySelector('#approval-list');
       if (!updatedStatus || !updatedList || !updatedCount) return;
+      clearNotice();
       if (statusLine.textContent !== updatedStatus.textContent) {
         statusLine.textContent = updatedStatus.textContent;
       }
@@ -127,6 +165,8 @@
       }
     } catch {
       // Keep the current controls usable and retry after a temporary connection failure.
+      consecutiveErrors += 1;
+      if (consecutiveErrors >= 2) showStaleNotice();
     } finally {
       window.setTimeout(refreshQueue, 5000);
     }

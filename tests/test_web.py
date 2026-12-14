@@ -1,8 +1,9 @@
 """Analyst web app (T36): login, sessions, read-only pages and their numbers."""
 
+import json
 import re
 from contextlib import closing
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
@@ -300,3 +301,179 @@ def test_busy_database_during_render_returns_503(client, database, monkeypatch):
 
     monkeypatch.setattr(web, "pending_count", busy)
     assert client.get("/dashboard", auth=("approver", SECRET)).status_code == 503
+
+
+def test_alert_list_ignores_unicode_and_invalid_level_values(client, database):
+    seed(database, "alert-1")
+    basic = ("approver", SECRET)
+    for bad in ("%C2%B2", "-1", "16", "abc"):
+        response = client.get(f"/alerts?level={bad}", auth=basic)
+        assert response.status_code == 200
+        assert "/alerts/alert-1" in response.text
+        assert "Effacer les filtres" not in response.text
+
+
+def test_alert_list_marks_selected_level_and_toggles_clear_link(client, database):
+    seed(database, "alert-1")
+    basic = ("approver", SECRET)
+
+    unfiltered = client.get("/alerts", auth=basic).text
+    assert "Effacer les filtres" not in unfiltered
+    assert 'value="10" selected' not in unfiltered
+    assert 'class="lvl"' in unfiltered
+
+    filtered = client.get("/alerts?level=10", auth=basic).text
+    assert '<option value="10" selected>10 et plus</option>' in filtered
+    assert "Effacer les filtres" in filtered
+    assert 'class="lvl"' in filtered
+
+
+def test_alert_detail_shows_latest_worker_failure_when_no_verdict(client, database):
+    basic = ("approver", SECRET)
+    alert = NormalizedAlert(
+        id="alert-uninvestigated",
+        timestamp=NOW,
+        rule_id="5712",
+        rule_level=10,
+        description="Uninvestigated alert",
+        srcip="192.0.2.12",
+        agent_name="target",
+        agent_id="001",
+        full_log="plain line",
+    )
+    with closing(db.connect(database)) as conn:
+        db.save_alert(conn, alert)
+
+    # Without any worker failure, keep the default pending message.
+    initial = client.get("/alerts/alert-uninvestigated", auth=basic).text
+    assert "investigué cette alerte." in initial
+
+    # After a worker failure, show the French status and UTC time.
+    failed_at = datetime(2026, 12, 8, 20, 5, 10, tzinfo=UTC)
+    with closing(db.connect(database)) as conn:
+        db.add_audit(
+            conn,
+            AuditEntry(
+                timestamp=failed_at,
+                actor="soc-worker",
+                event="investigation_failed",
+                details=json.dumps({"alert_id": "alert-uninvestigated", "reason": "RuntimeError"}),
+            ),
+        )
+    after_failure = client.get("/alerts/alert-uninvestigated", auth=basic).text
+    assert (
+        "Échec de l&#39;investigation" in after_failure
+        or "Échec de l'investigation" in after_failure
+    )
+    assert "08/12 20:05:10" in after_failure
+
+    # A later timeout supersedes the earlier failure.
+    timed_out_at = datetime(2026, 12, 8, 20, 7, 30, tzinfo=UTC)
+    with closing(db.connect(database)) as conn:
+        db.add_audit(
+            conn,
+            AuditEntry(
+                timestamp=timed_out_at,
+                actor="soc-worker",
+                event="investigation_timed_out",
+                details=json.dumps(
+                    {
+                        "alert_id": "alert-uninvestigated",
+                        "reason": "Investigation timed out after 90 seconds",
+                    }
+                ),
+            ),
+        )
+    after_timeout = client.get("/alerts/alert-uninvestigated", auth=basic).text
+    assert "Investigation expirée" in after_timeout
+    assert "08/12 20:07:30" in after_timeout
+
+    # Once a verdict exists, show the verdict reason rather than past failures.
+    seed(database, "alert-verdict")
+    with closing(db.connect(database)) as conn:
+        db.add_audit(
+            conn,
+            AuditEntry(
+                timestamp=timed_out_at,
+                actor="soc-worker",
+                event="investigation_timed_out",
+                details=json.dumps({"alert_id": "alert-verdict", "reason": "timeout"}),
+            ),
+        )
+    with_verdict = client.get("/alerts/alert-verdict", auth=basic).text
+    assert "Repeated failures" in with_verdict
+    assert "Investigation expirée" not in with_verdict
+
+
+def test_moment_normalizes_aware_and_naive_datetimes_to_utc(client, database):
+    cet = timezone(timedelta(hours=1))
+    aware = datetime(2026, 12, 8, 15, 2, 11, tzinfo=cet)
+    naive = datetime(2026, 12, 8, 14, 2, 11)
+    assert web._moment(aware) == datetime(2026, 12, 8, 14, 2, 11, tzinfo=UTC)
+    assert web._moment(naive) == datetime(2026, 12, 8, 14, 2, 11, tzinfo=UTC)
+
+    seed(database, "alert-cet", when=aware)
+    basic = ("approver", SECRET)
+    list_page = client.get("/alerts", auth=basic).text
+    detail_page = client.get("/alerts/alert-cet", auth=basic).text
+    assert "08/12 14:02:11" in list_page
+    assert "08/12 14:02:11" in detail_page
+    assert "15:02:11" not in detail_page
+
+
+def test_approval_page_includes_refresh_error_and_session_expiry_notice(client):
+    page = client.get("/approval", auth=("approver", SECRET)).text
+    assert 'id="refresh-notice"' in page
+    assert "response.status === 401" in page
+    assert "/login?next=/approval" in page
+    assert "données non actualisées" in page
+    assert "clearNotice()" in page
+
+
+def test_alert_list_shows_notice_only_when_more_than_200_alerts_exist(client, database):
+    basic = ("approver", SECRET)
+    with closing(db.connect(database)) as conn:
+        conn.executemany(
+            "INSERT INTO alerts (id, timestamp, rule_id, rule_level, description, srcip, "
+            "agent_name, full_log, agent_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                (
+                    f"alert-{i:03d}",
+                    (NOW - timedelta(seconds=i)).isoformat(),
+                    "5712",
+                    10,
+                    f"Alert {i}",
+                    "192.0.2.12",
+                    "target",
+                    "plain line",
+                    "001",
+                )
+                for i in range(200)
+            ],
+        )
+        conn.commit()
+
+    exact = client.get("/alerts", auth=basic).text
+    assert "200 alertes affichées." in exact
+    assert "affinez les filtres" not in exact
+
+    with closing(db.connect(database)) as conn:
+        db.save_alert(
+            conn,
+            NormalizedAlert(
+                id="alert-200",
+                timestamp=NOW - timedelta(seconds=200),
+                rule_id="5712",
+                rule_level=10,
+                description="Alert 200",
+                srcip="192.0.2.12",
+                agent_name="target",
+                agent_id="001",
+                full_log="plain line",
+            ),
+        )
+
+    capped = client.get("/alerts", auth=basic).text
+    assert capped.count("/alerts/alert-") == 200
+    assert "200 alertes affichées." in capped
+    assert "affinez les filtres" in capped
