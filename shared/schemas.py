@@ -1,12 +1,47 @@
 """Shared data contracts frozen in T07. Changes require whole-team approval."""
 
+import re
 from collections.abc import Mapping
 from datetime import datetime
 from enum import StrEnum
-from ipaddress import IPv4Address
+from ipaddress import IPv4Address, IPv6Address, ip_address
 from typing import Self
 
-from pydantic import AliasPath, BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    AliasPath,
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
+
+
+def _coerce_wazuh_srcip(value: object) -> IPv4Address | None:
+    """Keep IPv4 addresses (including IPv4-mapped IPv6); drop IPv6 and other values."""
+    if value is None or isinstance(value, IPv4Address):
+        return value
+    if isinstance(value, IPv6Address):
+        return value.ipv4_mapped
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if not text:
+        return None
+    try:
+        address = ip_address(text)
+    except ValueError:
+        return None
+    if isinstance(address, IPv4Address):
+        return address
+    return address.ipv4_mapped
+
+
+# New Wazuh alert ids: non-blank, no "/" or control characters, and short enough that the
+# agent prompt (agent/loop.py MAX_FIELD_CHARS) shows them whole. Checked at ingestion only,
+# so rows saved before this rule still load.
+_INGEST_ID = re.compile(r"[^\x00-\x1f\x7f-\x9f/]{1,128}")
 
 
 class NormalizedAlert(BaseModel):
@@ -26,10 +61,23 @@ class NormalizedAlert(BaseModel):
         default=None, pattern=r"^[0-9]{3,}$", validation_alias=AliasPath("agent", "id")
     )
 
+    @field_validator("id")
+    @classmethod
+    def validate_new_id(cls, value: str, info: ValidationInfo) -> str:
+        if (info.context or {}).get("ingest") and (
+            not value.strip() or not _INGEST_ID.fullmatch(value)
+        ):
+            raise ValueError("alert id must be 1-128 characters, no '/' or control characters")
+        return value
+
     @classmethod
     def from_wazuh(cls, alert: Mapping[str, object]) -> Self:
         """Normalize a Wazuh alerts.json object using the nested decoder fields."""
-        return cls.model_validate(alert, by_alias=True, by_name=False)
+        if isinstance(alert, Mapping):
+            data = alert.get("data")
+            if isinstance(data, Mapping) and "srcip" in data:
+                alert = {**alert, "data": {**data, "srcip": _coerce_wazuh_srcip(data["srcip"])}}
+        return cls.model_validate(alert, by_alias=True, by_name=False, context={"ingest": True})
 
 
 class Label(StrEnum):

@@ -2,7 +2,7 @@ import json
 from contextlib import closing
 from datetime import UTC, datetime
 from inspect import signature
-from ipaddress import IPv4Address
+from ipaddress import IPv4Address, IPv6Address
 from typing import get_type_hints
 
 import pytest
@@ -71,9 +71,16 @@ def test_normalize_alert_without_decoder_data_or_log(wazuh_alert):
 @pytest.mark.parametrize(
     ("field", "value"),
     [
+        ("id", ""),
+        ("id", "   "),
+        ("id", "123/456"),
+        ("id", "alert\x00id"),
+        ("id", "alert\nid"),
+        ("id", "alert\x7fid"),
+        ("id", "alert\x85id"),
+        ("id", "a" * 129),
         ("rule", {"id": "5716", "level": 16, "description": "Invalid level"}),
         ("agent", {"id": "target,002", "name": "target"}),
-        ("data", {"srcip": "192.0.2.0/24"}),
         ("timestamp", "yesterday"),
         ("rule", {}),
     ],
@@ -83,6 +90,38 @@ def test_normalize_rejects_invalid_wazuh_alert(wazuh_alert, field, value):
 
     with pytest.raises(ValidationError):
         NormalizedAlert.from_wazuh(wazuh_alert)
+
+
+def test_normalize_accepts_max_length_id(wazuh_alert):
+    wazuh_alert["id"] = "a" * 128
+
+    alert = NormalizedAlert.from_wazuh(wazuh_alert)
+
+    assert alert.id == "a" * 128
+
+
+@pytest.mark.parametrize(
+    ("raw_srcip", "expected"),
+    [
+        ("::ffff:172.30.0.66", IPv4Address("172.30.0.66")),
+        (IPv6Address("::ffff:172.30.0.66"), IPv4Address("172.30.0.66")),
+        ("2001:db8::1", None),
+        (IPv6Address("2001:db8::1"), None),
+        ("", None),
+        ("   ", None),
+        ("192.0.2.0/24", None),
+        ("host.example", None),
+        (12345, None),
+    ],
+)
+def test_normalize_coerces_non_ipv4_srcip(wazuh_alert, raw_srcip, expected):
+    wazuh_alert["data"]["srcip"] = raw_srcip
+    wazuh_alert["full_log"] = f"Failed password from {raw_srcip} port 51522 ssh2"
+
+    alert = NormalizedAlert.from_wazuh(wazuh_alert)
+
+    assert alert.srcip == expected
+    assert alert.full_log == wazuh_alert["full_log"]
 
 
 def verdict_fields(**overrides):
@@ -197,3 +236,32 @@ def test_investigation_interfaces_match_t08(name):
     assert get_type_hints(contract, localns={"IPReputation": soc_investigate.IPReputation}) == (
         get_type_hints(implementation)
     )
+
+
+def test_stored_legacy_ids_still_load():
+    # The id rule guards new webhook alerts only: rows saved before it must keep loading,
+    # or one old card would break the whole approval queue.
+    alert = NormalizedAlert(
+        id="legacy/test",
+        timestamp="2026-12-01T10:00:00+00:00",
+        rule_id="5716",
+        rule_level=5,
+        description="Old alert",
+        agent_name="target",
+    )
+    assert alert.id == "legacy/test"
+
+
+def test_cli_normalizes_raw_wazuh_source_ips(wazuh_alert, tmp_path, monkeypatch):
+    from agent import loop
+
+    wazuh_alert["data"]["srcip"] = "::ffff:172.30.0.66"
+    path = tmp_path / "alert.json"
+    path.write_text(json.dumps(wazuh_alert))
+
+    def parsed(*_args):
+        raise SystemExit("parsed")  # stop before any provider call
+
+    monkeypatch.setattr(loop, "load_key", parsed)
+    with pytest.raises(SystemExit, match="parsed"):
+        loop.main([str(path)])

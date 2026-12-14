@@ -12,7 +12,7 @@ from agent import llm
 from backend import worker
 from backend.app import WEBHOOK_PATH, create_app
 from shared import db
-from shared.schemas import Verdict
+from shared.schemas import NormalizedAlert, Verdict
 
 TOKEN = "worker-test-secret"
 AUTH = {"X-SOC-Token": TOKEN}
@@ -76,14 +76,16 @@ def test_worker_logs_and_audits_failures_then_continues(tmp_path, caplog, fails_
     caplog.set_level(logging.INFO, logger="soc.worker")
     first = alert_fixture("sqli.json")
     alert_id = first["id"]
-    first["id"] += "\r\nworker-test"
+    first_alert = NormalizedAlert.model_construct(
+        **{**NormalizedAlert.from_wazuh(first).model_dump(), "id": alert_id + "\r\nworker-test"}
+    )
     second = alert_fixture("ssh_failed.json")
     database = tmp_path / "soc.db"
     calls = []
 
     async def fake(alert):
         calls.append(alert.id)
-        if alert.id == first["id"]:
+        if alert.id == first_alert.id:
             if fails_by_timeout:
                 await asyncio.Event().wait()
             raise RuntimeError("provider response containing api-key-or-prompt")
@@ -97,18 +99,18 @@ def test_worker_logs_and_audits_failures_then_continues(tmp_path, caplog, fails_
             ) as api,
             asyncio.timeout(5),
         ):
-            await post_alert(api, first)
+            app.state.queue.put_nowait(first_alert)
             await post_alert(api, second)
             await app.state.queue.join()
             assert not app.state.worker_task.done()
 
     asyncio.run(scenario())
-    assert calls == [first["id"], second["id"]]
+    assert calls == [first_alert.id, second["id"]]
     with closing(db.connect(database)) as conn:
         [failure] = db.list_audit(conn)
     assert failure.actor == "soc-worker"
     details = json.loads(failure.details)
-    assert details["alert_id"] == first["id"]
+    assert details["alert_id"] == first_alert.id
     if fails_by_timeout:
         assert failure.event == "investigation_timed_out"
         assert "timed out" in details["reason"] and "timed out" in caplog.text
