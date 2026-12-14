@@ -156,7 +156,9 @@ def test_audits_missing_proposal(database, lab):
     assert not lab.requests
 
 
-@pytest.mark.parametrize("ip", ["172.30.0.10", "172.30.0.40", "127.0.0.1"])
+@pytest.mark.parametrize(
+    "ip", ["172.30.0.10", "172.30.0.40", "127.0.0.1", "172.30.1.10", "0.0.0.0", "224.0.0.1"]
+)
 def test_refuses_protected_ip(database, lab, ip):
     proposal_id = seed(database, ip=ip)
     with pytest.raises(ExecutorError, match="protected address"):
@@ -314,3 +316,27 @@ def test_refuses_approved_block_not_matching_alert_srcip(database, lab):
         execute_block(proposal_id)
     assert not lab.requests
     assert events(database) == ["block_attempt", "block_failed"]
+
+
+def test_dispatches_each_proposal_at_most_once(database, lab):
+    proposal_id = seed(database)
+    execute_block(proposal_id)
+    puts = sum(request.method == "PUT" for request in lab.requests)
+
+    with pytest.raises(ExecutorError, match="already dispatched"):
+        execute_block(proposal_id)
+
+    assert sum(request.method == "PUT" for request in lab.requests) == puts
+    assert events(database) == [
+        "block_attempt",
+        "block_succeeded",
+        "block_attempt",
+        "block_failed",
+    ]
+
+
+def test_uses_the_database_it_is_given(database, lab, tmp_path, monkeypatch):
+    proposal_id = seed(database)
+    monkeypatch.setenv("SOC_DB_PATH", str(tmp_path / "elsewhere.db"))
+    execute_block(proposal_id, tmp_path / "soc.db")
+    assert events(database)[-1] == "block_succeeded"

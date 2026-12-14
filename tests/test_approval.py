@@ -40,7 +40,7 @@ def client(database, monkeypatch):
 def dispatched(database, monkeypatch):
     calls = []
 
-    def execute(proposal_id):
+    def execute(proposal_id, db_path=None):
         with closing(db.connect(database)) as conn:
             [approved] = db.list_proposals(conn, ProposalStatus.APPROVED)
             assert approved.id == proposal_id
@@ -236,7 +236,7 @@ def test_approve_group_audits_all_decisions_before_dispatch(client, database, mo
     other_target = queue(database, "other-target", target="198.51.100.22")
     dispatched = []
 
-    def execute(proposal_id):
+    def execute(proposal_id, db_path=None):
         with closing(db.connect(database)) as conn:
             [approved] = db.list_proposals(conn, ProposalStatus.APPROVED)
             assert approved.id == proposal_id == newest
@@ -470,7 +470,7 @@ def test_executor_refusal_on_page_keeps_decision(client, database, monkeypatch):
     proposal_id = queue(database, target="172.30.1.30")
     calls = []
 
-    def refuse(proposal_id):
+    def refuse(proposal_id, db_path=None):
         calls.append(proposal_id)
         raise executor.ExecutorError("Protected IP <172.30.1.30>")
 
@@ -539,7 +539,7 @@ def test_supersede_audit_failure_rolls_back_the_whole_group(database):
 
 
 def test_failed_dispatch_opens_no_block_window(client, database, monkeypatch):
-    def refuse(proposal_id):
+    def refuse(proposal_id, db_path=None):
         raise executor.ExecutorError("Wazuh unreachable")
 
     monkeypatch.setattr(executor, "execute_block", refuse)

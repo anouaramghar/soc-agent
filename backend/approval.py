@@ -87,7 +87,7 @@ def _decide(
         return 200, f"Notification SOC-{proposal_id:04d} approuvée et inscrite au journal d'audit."
 
     try:
-        executor.execute_block(proposal_id)
+        executor.execute_block(proposal_id, path)
     except executor.ExecutorError as error:
         return (
             422,

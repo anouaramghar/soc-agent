@@ -11,7 +11,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from executor.wazuh import ExecutorError, get_client
-from mcp_servers.soc_respond import PROTECTED_LAB_IPS
+from mcp_servers.soc_respond import is_protected
 from shared import db
 from shared.interfaces import BLOCK_DURATIONS_MINUTES
 from shared.schemas import Action, AuditEntry, Proposal, ProposalStatus
@@ -21,8 +21,19 @@ __all__ = ["ExecutorError", "execute_block"]
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def _database() -> Path:
-    return Path(os.getenv("SOC_DB_PATH") or ROOT / "soc.db").resolve()
+def _database(path: Path | None = None) -> Path:
+    return Path(path or os.getenv("SOC_DB_PATH") or ROOT / "soc.db").resolve()
+
+
+def _already_dispatched(conn: sqlite3.Connection, proposal_id: int) -> bool:
+    return (
+        conn.execute(
+            "SELECT 1 FROM audit WHERE actor = 'executor' AND event = 'block_succeeded' "
+            "AND json_extract(details, '$.proposal_id') = ?",
+            (proposal_id,),
+        ).fetchone()
+        is not None
+    )
 
 
 def _audit(conn: sqlite3.Connection, event: str, details: dict) -> None:
@@ -34,9 +45,12 @@ def _audit(conn: sqlite3.Connection, event: str, details: dict) -> None:
     )
 
 
-def execute_block(proposal_id: int) -> Proposal:
-    """Dispatch an approved block with a Wazuh timer and return its stored row."""
-    path = _database()
+def execute_block(proposal_id: int, db_path: Path | None = None) -> Proposal:
+    """Dispatch an approved block with a Wazuh timer and return its stored row.
+
+    Each proposal is dispatched at most once: re-blocking needs a fresh approval.
+    """
+    path = _database(db_path)
     with closing(db.connect(path)) as conn, path.open("rb") as lock, conn:
         # Serialize dispatches without holding a SQLite write lock across the HTTP call.
         flock(lock, LOCK_EX)
@@ -49,6 +63,8 @@ def execute_block(proposal_id: int) -> Proposal:
                 raise ExecutorError("Unknown proposal")
             if row["status"] != ProposalStatus.APPROVED or row["action"] != Action.BLOCK:
                 raise ExecutorError("Expected an APPROVED block proposal")
+            if _already_dispatched(conn, proposal_id):
+                raise ExecutorError("This proposal was already dispatched to Wazuh")
             duration = row["duration_minutes"]
             if type(duration) is not int or duration not in BLOCK_DURATIONS_MINUTES:
                 durations = " or ".join(map(str, sorted(BLOCK_DURATIONS_MINUTES)))
@@ -65,7 +81,7 @@ def execute_block(proposal_id: int) -> Proposal:
                 ) from None
             ip = proposal.target_ip
             details["target_ip"] = str(ip)
-            if ip.is_loopback or ip in PROTECTED_LAB_IPS:
+            if is_protected(ip):
                 raise ExecutorError(f"Refusing to block protected address {ip}")
             if alert is None or alert.agent_id is None or not int(alert.agent_id):
                 raise ExecutorError("The linked alert has no managed agent ID")
